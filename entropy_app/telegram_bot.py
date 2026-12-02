@@ -11,9 +11,33 @@ from http.client import HTTPException
 from typing import Any, Callable
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
-from urllib.request import Request, urlopen
+from urllib.request import Request
+
+from entropy_app.http_client import open_without_redirects
 
 logger = logging.getLogger(__name__)
+MAX_TELEGRAM_RESPONSE_BYTES = 1_000_000
+TELEGRAM_MESSAGE_LIMIT = 4_096
+TELEGRAM_REPLY_CHUNK_LIMIT = TELEGRAM_MESSAGE_LIMIT - 96
+
+
+def split_telegram_message(text: str) -> list[str]:
+    """Split plain-text replies below Telegram's message length limit."""
+    chunks = []
+    remaining = text
+    while len(remaining) > TELEGRAM_REPLY_CHUNK_LIMIT:
+        split_at = remaining.rfind("\n\n", 0, TELEGRAM_REPLY_CHUNK_LIMIT + 1)
+        if split_at < TELEGRAM_REPLY_CHUNK_LIMIT // 2:
+            split_at = remaining.rfind("\n", 0, TELEGRAM_REPLY_CHUNK_LIMIT + 1)
+        if split_at < TELEGRAM_REPLY_CHUNK_LIMIT // 2:
+            split_at = remaining.rfind(" ", 0, TELEGRAM_REPLY_CHUNK_LIMIT + 1)
+        if split_at < TELEGRAM_REPLY_CHUNK_LIMIT // 2:
+            split_at = TELEGRAM_REPLY_CHUNK_LIMIT
+        chunks.append(remaining[:split_at])
+        remaining = remaining[split_at:]
+    if remaining:
+        chunks.append(remaining)
+    return chunks
 
 
 def token_configured(token: str | None = None) -> bool:
@@ -101,8 +125,8 @@ class TelegramBotPoller:
             method="POST",
         )
         try:
-            with urlopen(request, timeout=timeout) as response:
-                result = json.loads(response.read().decode("utf-8"))
+            with open_without_redirects(request, timeout=timeout) as response:
+                raw_response = response.read(MAX_TELEGRAM_RESPONSE_BYTES + 1)
         except HTTPError as exc:
             # HTTP status is enough to diagnose common poller conflicts (e.g. 409).
             # Never log the request URL, which contains the bot token.
@@ -110,6 +134,14 @@ class TelegramBotPoller:
             exc.close()
             raise RuntimeError(f"Telegram Bot API request failed with HTTP {status}.") from None
         except (URLError, TimeoutError, OSError, HTTPException, ValueError) as exc:
+            raise RuntimeError(
+                f"Telegram Bot API request failed ({type(exc).__name__})."
+            ) from None
+        if len(raw_response) > MAX_TELEGRAM_RESPONSE_BYTES:
+            raise RuntimeError("Telegram Bot API returned an oversized response.")
+        try:
+            result = json.loads(raw_response.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise RuntimeError(
                 f"Telegram Bot API request failed ({type(exc).__name__})."
             ) from None
@@ -157,7 +189,10 @@ class TelegramBotPoller:
         text = message.get("text")
         if isinstance(chat_id, bool) or not isinstance(chat_id, int) or not isinstance(text, str):
             return
-        command = text.strip().split(maxsplit=1)[0].split("@", 1)[0].lower()
+        message_text = text.strip()
+        if not message_text:
+            return
+        command = message_text.split(maxsplit=1)[0].split("@", 1)[0].lower()
         if command in {"/start", "/help"}:
             self._api_call(
                 "sendMessage",
@@ -181,17 +216,20 @@ class TelegramBotPoller:
             if self._question_handler:
                 self._api_call("sendChatAction", {"chat_id": chat_id, "action": "typing"}, timeout=10)
                 try:
-                    reply = self._question_handler(text.strip())
+                    reply = self._question_handler(message_text)
+                    if not isinstance(reply, str) or not reply.strip():
+                        raise ValueError("Telegram question handler returned no text.")
                 except Exception:
                     logger.warning("Telegram question handler failed; sending fallback response.")
                     reply = "Не получилось ответить сейчас. Попробуй ещё раз или открой витрину."
             else:
                 reply = "Я пока умею открывать витрину. Нажми кнопку «Открыть Entropy Box» или отправь /start."
-            self._api_call(
-                "sendMessage",
-                {
-                    "chat_id": chat_id,
-                    "text": reply,
-                },
-                timeout=10,
-            )
+            for message_chunk in split_telegram_message(reply):
+                self._api_call(
+                    "sendMessage",
+                    {
+                        "chat_id": chat_id,
+                        "text": message_chunk,
+                    },
+                    timeout=10,
+                )

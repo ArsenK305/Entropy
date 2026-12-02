@@ -34,3 +34,65 @@
   .tg-order-card>small{font-size:9px}
   .tg-order-done{font-size:10px}
 }
+
+.tg-order-overlay:not([open]) {
+  display: none;
+}
+
+.tg-store-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+}
+
+.tg-store-error > span {
+  flex: 1 1 180px;
+}
+
+.tg-store-error > button {
+  min-height: 34px;
+  flex: 0 0 auto;
+  padding: 0 11px;
+  border: 1px solid #a8544e;
+  border-radius: 4px;
+  background: #3a1c1d;
+  color: #ffd5ce;
+  font-size: 9px;
+  letter-spacing: .35px;
+  cursor: pointer;
+}
+
+.tg-store-error > button:hover:not(:disabled) {
+  border-color: #e17b70;
+  background: #512322;
+}
+
+.tg-store-error > button:disabled {
+  opacity: .65;
+  cursor: wait;
+}
+
+.tg-order-overlay[open] {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 18px;
+  overflow-y: auto;
+  border: 0;
+  color: inherit;
+  background: transparent;
+}
+
+.tg-order-overlay::backdrop {
+  background: #090707bf;
+  backdrop-filter: blur(5px);
+}

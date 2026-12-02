@@ -15,6 +15,9 @@ COPY docs/CHARTER.md docs/MVP.md ./docs/
 COPY migrations ./migrations
 COPY entropy_app ./entropy_app
 
+RUN mkdir -p /app/data \
+    && chown entropy:entropy /app/data
+
 USER 10001:10001
 EXPOSE 8765
 

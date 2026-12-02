@@ -177,7 +177,8 @@
 .argus-empty-events > span { color: #c17b82; font-size: 21px; }
 .argus-empty-events b { color: #d8ced2; font-size: 11px; font-weight: 550; }
 .argus-empty-events small { max-width: 260px; color: #a49aa0; font-size: 10px; line-height: 1.55; }
-.argus-health.configured .health-orb, .agent-presence.active { background: #6dcea0; box-shadow: 0 0 8px #6dcea077; }
+.argus-health.configured .health-orb { background: #6dcea0; box-shadow: 0 0 8px #6dcea077; }
+.agent-tile .agent-presence.unresolved { background: #d3a761; box-shadow: 0 0 8px #d3a76177; }
 .argus-health.configured .health-orb { background: #d3a761; box-shadow: 0 0 8px #d3a76177; }
 .argus-demo-badge.configured { border-color: #51442f; background: #211b12; color: #ddbd80; }
 .argus-demo-badge.configured i { background: #d3a761; box-shadow: 0 0 9px #d3a76177; }
@@ -221,6 +222,7 @@
 .argus-trace-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid #373037; border-radius: 5px; background: #171316; }
 .argus-trace-summary b { overflow: hidden; color: #f0e8eb; font-size: 12px; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
 .argus-trace-summary small { flex: 0 0 auto; color: #9b9097; font: 8px var(--mono); }
+.argus-trace-history-note { margin: 8px 1px 0; color: #8b929e; font-size: 9px; line-height: 1.5; }
 .argus-trace-steps { display: grid; gap: 0; margin: 11px 0 0; padding: 0; list-style: none; }
 .argus-trace-step { min-height: 49px; display: grid; grid-template-columns: 22px minmax(0, 1fr) 110px 62px; align-items: center; gap: 10px; position: relative; }
 .argus-trace-step:not(:last-child)::after { content: ""; position: absolute; left: 10px; top: 34px; bottom: -8px; width: 1px; background: #42373d; }
@@ -296,4 +298,84 @@
   .events-card .argus-event-count { max-width: 112px; white-space: normal; text-align: right; line-height: 1.4; }
   .event-group-steps { margin-left: 50px; padding-left: 8px; }
   .event-group-steps .argus-event { grid-template-columns: 48px 50px minmax(0, 1fr) 7px; gap: 4px; }
+}
+
+.argus-runtime-status {
+  margin: 0 0 12px;
+  padding: 12px;
+  border: 1px solid #28252b;
+  border-radius: 6px;
+  background: linear-gradient(110deg, #121014, #0f0e11);
+}
+.argus-runtime-status-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.argus-runtime-status-heading b {
+  color: #aa9da5;
+  font: 8px var(--mono);
+  letter-spacing: 1px;
+}
+.argus-runtime-status-heading small {
+  color: #756d74;
+  font-size: 9px;
+}
+.argus-runtime-status-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.argus-runtime-item {
+  display: grid;
+  grid-template-columns: 7px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  min-width: 0;
+  padding: 9px;
+  border: 1px solid #28252b;
+  border-radius: 4px;
+  background: #0d0c0f;
+}
+.argus-runtime-dot {
+  width: 6px;
+  height: 6px;
+  margin-top: 3px;
+  border-radius: 50%;
+  background: #6a6269;
+}
+.argus-runtime-item.configured .argus-runtime-dot { background: #d3a761; box-shadow: 0 0 8px #d3a76177; }
+.argus-runtime-item.missing .argus-runtime-dot { background: #e84a52; box-shadow: 0 0 8px #e84a5277; }
+.argus-runtime-item.demo .argus-runtime-dot { background: #a886d2; box-shadow: 0 0 8px #a886d277; }
+.argus-runtime-item.live .argus-runtime-dot { background: #6dcea0; box-shadow: 0 0 8px #6dcea077; }
+.argus-runtime-item > div { min-width: 0; }
+.argus-runtime-label {
+  display: block;
+  color: #81767d;
+  font-size: 9px;
+}
+.argus-runtime-item b {
+  display: block;
+  margin-top: 3px;
+  color: #e4dade;
+  font: 9px var(--mono);
+  letter-spacing: .3px;
+}
+.argus-runtime-item small {
+  display: block;
+  margin-top: 5px;
+  color: #837982;
+  font-size: 8px;
+  line-height: 1.4;
+}
+
+@media (max-width: 760px) {
+  .argus-runtime-status-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .argus-runtime-status-heading { align-items: flex-start; flex-direction: column; gap: 4px; }
+}
+
+@media (max-width: 380px) {
+  .argus-runtime-status-grid { grid-template-columns: 1fr; }
 }

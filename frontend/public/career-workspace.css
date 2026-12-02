@@ -197,6 +197,45 @@
   text-align: left;
 }
 
+.career-profile-shortcut {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 14px;
+  margin-top: 16px;
+  padding: 12px 14px;
+  border: 1px solid rgba(113, 217, 218, .34);
+  border-radius: 9px;
+  background: linear-gradient(105deg, rgba(28, 66, 69, .56), rgba(12, 25, 30, .62));
+  color: #d8f1ef;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .16s ease, background .16s ease, transform .16s ease;
+}
+
+.career-profile-shortcut:hover {
+  transform: translateY(-1px);
+  border-color: rgba(113, 217, 218, .68);
+  background: linear-gradient(105deg, rgba(34, 82, 84, .68), rgba(17, 38, 42, .78));
+}
+
+.career-profile-shortcut:focus-visible {
+  outline: 2px solid #86e0dc;
+  outline-offset: 3px;
+}
+
+.career-profile-shortcut b { display: block; font-size: 11px; font-weight: 650; }
+.career-profile-shortcut small { display: block; margin-top: 5px; color: #9dbbb9; font-size: 9px; line-height: 1.5; }
+.career-profile-shortcut > span:last-child { flex: 0 0 auto; color: #8bd8d2; }
+
+.career-profile-shortcut:disabled { cursor: wait; opacity: .7; }
+
+@media (prefers-reduced-motion: reduce) {
+  .career-profile-shortcut { transition: none; }
+  .career-profile-shortcut:hover { transform: none; }
+}
+
 .career-welcome .career-note {
   max-width: none;
   margin: 18px 0 0;
@@ -323,7 +362,11 @@
 
 @media (max-width: 850px) {
   .topbar {
+    min-height: 62px;
+    height: auto;
+    padding: 8px 14px;
     gap: 8px;
+    flex-wrap: wrap;
   }
 
   .topbar .breadcrumb {
@@ -332,12 +375,19 @@
 
   .compact-workspace-switcher {
     display: flex;
+    flex: 1 1 220px;
+    min-width: 0;
+    max-width: 100%;
     gap: 2px;
     padding: 3px;
     border: 1px solid #2b3440;
     border-radius: 8px;
     background: rgba(13, 17, 24, .86);
+    overflow-x: auto;
+    scrollbar-width: none;
   }
+
+  .compact-workspace-switcher::-webkit-scrollbar { display: none; }
 
   .compact-workspace-switcher button {
     padding: 6px 8px;
@@ -366,6 +416,10 @@
   }
 
   .top-actions {
+    min-width: 0;
+    max-width: 100%;
+    margin-left: auto;
+    flex-wrap: wrap;
     gap: 7px;
   }
 }

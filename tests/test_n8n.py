@@ -4,7 +4,12 @@ import unittest
 from unittest.mock import MagicMock, patch
 from urllib.error import HTTPError
 
-from entropy_app.n8n import dispatch_order, event_token_configured, order_status_for_event
+from entropy_app.n8n import (
+    configured,
+    dispatch_order,
+    event_token_configured,
+    order_status_for_event,
+)
 
 
 class N8nEventContractTests(unittest.TestCase):
@@ -23,6 +28,12 @@ class N8nEventContractTests(unittest.TestCase):
 
 
 class N8nDispatchTests(unittest.TestCase):
+    def test_webhook_configuration_requires_https_except_for_localhost(self):
+        with patch.dict(os.environ, {"ENTROPY_N8N_WEBHOOK_URL": "http://n8n.example/webhook"}):
+            self.assertFalse(configured())
+        with patch.dict(os.environ, {"ENTROPY_N8N_WEBHOOK_URL": "http://localhost:5678/webhook"}):
+            self.assertTrue(configured())
+
     def test_callback_token_status_does_not_expose_or_accept_disabled_sentinel(self):
         with patch.dict(os.environ, {"ENTROPY_N8N_EVENT_TOKEN": ""}):
             self.assertFalse(event_token_configured())
@@ -35,7 +46,7 @@ class N8nDispatchTests(unittest.TestCase):
         remote_error = HTTPError("https://n8n.example/webhook", 500, "Internal Server Error", None, None)
         with (
             patch.dict(os.environ, {"ENTROPY_N8N_WEBHOOK_URL": "https://n8n.example/webhook"}),
-            patch("entropy_app.n8n.urlopen", side_effect=remote_error),
+            patch("entropy_app.n8n.open_without_redirects", side_effect=remote_error),
         ):
             result = dispatch_order({"id": "order-1", "product_id": "entropy-box", "product_name": "Demo", "created_at": "now"})
 
@@ -49,7 +60,7 @@ class N8nDispatchTests(unittest.TestCase):
         context_manager.__enter__.return_value = response
         with (
             patch.dict(os.environ, {"ENTROPY_N8N_WEBHOOK_URL": "https://n8n.example/webhook"}),
-            patch("entropy_app.n8n.urlopen", return_value=context_manager),
+            patch("entropy_app.n8n.open_without_redirects", return_value=context_manager),
         ):
             result = dispatch_order({"id": "order-1", "product_id": "entropy-box", "product_name": "Demo", "created_at": "now"})
 
@@ -68,7 +79,7 @@ class N8nDispatchTests(unittest.TestCase):
         }
         with (
             patch.dict(os.environ, {"ENTROPY_N8N_WEBHOOK_URL": "https://n8n.example/webhook"}),
-            patch("entropy_app.n8n.urlopen", return_value=context_manager) as open_url,
+            patch("entropy_app.n8n.open_without_redirects", return_value=context_manager) as open_url,
         ):
             self.assertEqual(dispatch_order(order), (True, "accepted", 202))
 

@@ -1,5 +1,6 @@
-import type { CareerApplicationInput, CareerApplicationStatus } from "./api";
+import type { CareerApplication, CareerApplicationInput, CareerApplicationStatus } from "./api";
 import { normalizeCareerSearchText } from "./career-application-utils";
+import { isValidContactEmail } from "./contact-email";
 
 export interface CareerCsvImportRow {
   row_number: number;
@@ -21,10 +22,47 @@ export const MAX_CAREER_IMPORT_PAYLOAD_BYTES = 500_000;
 export const CAREER_IMPORT_PAYLOAD_SIZE_ERROR = "CSV слишком велик для одного безопасного запроса. Раздели его на несколько файлов и повтори импорт.";
 const MAX_CAREER_CSV_CHARACTERS = 1_000_000;
 
-export function serializeCareerCsvCell(value: string | null | undefined) {
-  let text = value || "";
+export function decodeCareerApplicationsCsvBytes(bytes: ArrayBuffer) {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new Error("CSV должен быть сохранён в UTF-8. В Excel выбери «CSV UTF-8» и повтори импорт.");
+  }
+}
+
+export function serializeCareerCsvCell(value: string | number | null | undefined) {
+  let text = value == null ? "" : String(value);
   if (/^\s*[=+\-@]/u.test(text)) text = `'${text}`;
   return `"${text.replaceAll('"', '""')}"`;
+}
+
+export function buildCareerApplicationsCsv(
+  applications: readonly CareerApplication[],
+  getStatusLabel: (status: CareerApplicationStatus) => string,
+) {
+  const headers = [
+    "Компания", "Должность", "Описание вакансии", "Этап", "Ссылка", "Контакт", "Email контакта",
+    "Профиль контакта", "Город / формат", "Зарплата", "Интерес 1-5", "Следующий контакт", "Заметки", "Добавлена", "Обновлена",
+  ];
+  const rows = applications.map((application) => [
+    application.company,
+    application.job_title,
+    application.job_description,
+    getStatusLabel(application.status),
+    application.source_url,
+    application.contact_name,
+    application.contact_email,
+    application.contact_url,
+    application.location,
+    application.salary_range,
+    application.interest_rating ?? "",
+    application.follow_up_date || "",
+    application.notes,
+    application.created_at,
+    application.updated_at,
+  ]);
+
+  return `\uFEFF${[headers, ...rows].map((row) => row.map(serializeCareerCsvCell).join(",")).join("\r\n")}\r\n`;
 }
 
 export function getCareerImportPayloadSizeError(rows: CareerCsvImportRow[]) {
@@ -54,6 +92,12 @@ const HEADER_ALIASES: Record<string, keyof CareerApplicationInput> = {
   "contact name": "contact_name",
   "recruiter": "contact_name",
   "контакт": "contact_name",
+  "email": "contact_email",
+  "contact email": "contact_email",
+  "recruiter email": "contact_email",
+  "email контакта": "contact_email",
+  "почта контакта": "contact_email",
+  "электронная почта контакта": "contact_email",
   "профиль контакта": "contact_url",
   "contact url": "contact_url",
   "contact profile": "contact_url",
@@ -63,6 +107,11 @@ const HEADER_ALIASES: Record<string, keyof CareerApplicationInput> = {
   "salary": "salary_range",
   "salary range": "salary_range",
   "зарплата": "salary_range",
+  "интерес 1 5": "interest_rating",
+  "оценка интереса": "interest_rating",
+  "interest rating": "interest_rating",
+  "interest 1 5": "interest_rating",
+  "interest": "interest_rating",
   "этап": "status",
   "status": "status",
   "application status": "status",
@@ -95,6 +144,14 @@ const STATUS_ALIASES: Record<string, CareerApplicationStatus> = {
   оффер: "offer",
   rejected: "rejected",
   отказ: "rejected",
+  no_response: "no_response",
+  "no response": "no_response",
+  "нет ответа": "no_response",
+  "без ответа": "no_response",
+  withdrawn: "withdrawn",
+  "снял отклик": "withdrawn",
+  "отозвал отклик": "withdrawn",
+  "отклик отозван": "withdrawn",
   archived: "archived",
   архив: "archived",
   "в архиве": "archived",
@@ -106,6 +163,7 @@ const FIELD_LIMITS: Partial<Record<keyof CareerApplicationInput, number>> = {
   job_description: 12_000,
   source_url: 2_048,
   contact_name: 120,
+  contact_email: 254,
   contact_url: 2_048,
   location: 160,
   salary_range: 120,
@@ -118,6 +176,7 @@ const FIELD_LABELS: Partial<Record<keyof CareerApplicationInput, string>> = {
   job_description: "описание вакансии",
   source_url: "ссылка на вакансию",
   contact_name: "имя контакта",
+  contact_email: "email контакта",
   contact_url: "ссылка на профиль контакта",
   location: "местоположение",
   salary_range: "зарплата",
@@ -240,7 +299,8 @@ function isRealIsoDate(value: string) {
 
 export function parseCareerApplicationsCsv(text: string): CareerCsvPreview {
   if (text.length > MAX_CAREER_CSV_CHARACTERS) throw new Error("CSV больше 1 МБ. Раздели его на файлы поменьше.");
-  const parsedRows = parseRows(text, detectDelimiter(text));
+  const csvText = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+  const parsedRows = parseRows(csvText, detectDelimiter(csvText));
   const nonemptyRows = parsedRows.filter(({ cells }) => cells.some((value) => value.trim()));
   if (nonemptyRows.length < 2) throw new Error("В CSV нужна строка заголовков и хотя бы одна вакансия.");
 
@@ -262,15 +322,17 @@ export function parseCareerApplicationsCsv(text: string): CareerCsvPreview {
       errors.push(`Строка ${record.line}: значений больше, чем заголовков.`);
       continue;
     }
-    const values: Record<string, string | null> = {
+    const values: Record<string, string | number | null> = {
       company: "",
       job_title: "",
       job_description: "",
       source_url: "",
       contact_name: "",
+      contact_email: "",
       contact_url: "",
       location: "",
       salary_range: "",
+      interest_rating: null,
       notes: "",
       status: "saved",
       conversation_id: null,
@@ -303,6 +365,11 @@ export function parseCareerApplicationsCsv(text: string): CareerCsvPreview {
       }
     });
 
+    const contactEmail = String(values.contact_email || "");
+    if (contactEmail && !isValidContactEmail(contactEmail)) {
+      rowErrors.push("email контакта должен быть корректным публичным адресом");
+    }
+
     const statusValue = fields.includes("status") ? normalizeHeader(String(values.status || "")) : "";
     if (statusValue) {
       const normalizedStatus = STATUS_ALIASES[statusValue];
@@ -315,6 +382,12 @@ export function parseCareerApplicationsCsv(text: string): CareerCsvPreview {
       if (dateValue && !isRealIsoDate(dateValue)) {
         rowErrors.push("дата следующего контакта должна быть ГГГГ-ММ-ДД или ДД.ММ.ГГГГ");
       }
+    }
+    if (fields.includes("interest_rating")) {
+      const ratingValue = String(values.interest_rating ?? "").trim();
+      if (!ratingValue) values.interest_rating = null;
+      else if (/^[1-5]$/u.test(ratingValue)) values.interest_rating = Number(ratingValue);
+      else rowErrors.push("оценка интереса должна быть числом от 1 до 5");
     }
     if (rowErrors.length) {
       errors.push(`Строка ${record.line}: ${rowErrors.join("; ")}.`);

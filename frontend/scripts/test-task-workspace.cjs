@@ -18,7 +18,7 @@ const runModule = vm.runInThisContext("(function (exports, require, module) {" +
 });
 runModule(moduleRecord.exports, require, moduleRecord);
 
-const { countTaskFilters, filterTasks, taskDraftForAction, taskNeedsAttention, taskPrimaryActionLabel } = moduleRecord.exports;
+const { countTaskFilters, filterTasks, taskDraftForAction, taskMilestones, taskNeedsAttention, taskPrimaryActionLabel } = moduleRecord.exports;
 
 function task(id, status, overrides = {}) {
   return {
@@ -86,6 +86,20 @@ const cases = [
     assert.equal(taskDraftForAction(task("interrupted-draft", "interrupted", { request: originalRequest })), originalRequest);
     assert.equal(taskDraftForAction(task("failed-draft", "failed", { request: originalRequest })), originalRequest);
     assert.equal(taskDraftForAction(task("completed-draft", "completed", { request: originalRequest })), "");
+  }],
+  ["task timeline uses semantic milestone types even if display copy changes", () => {
+    assert.deepEqual(taskMilestones([
+      { event_type: "task.plan.ready", actor: "Entropy", detail: "План подготовлен." },
+      { event_type: "task.developer.completed", actor: "Veltrics", detail: "Предложение сохранено." },
+      { event_type: "task.review.unavailable", actor: "Psyche", detail: "Проверка временно недоступна." },
+    ]), { planDone: true, executionDone: true, reviewDone: true });
+  }],
+  ["task timeline still understands legacy events without semantic types", () => {
+    assert.deepEqual(taskMilestones([
+      { actor: "Entropy", detail: "План сформирован через demo." },
+      { actor: "Veltrics", detail: "Результат готов." },
+      { actor: "Psyche", detail: "Проверка завершена." },
+    ]), { planDone: true, executionDone: true, reviewDone: true });
   }],
 ];
 

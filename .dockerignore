@@ -15,9 +15,16 @@ htmlcov
 data
 logs
 tmp
-frontend/node_modules
+**/node_modules
 frontend/dist
-frontend/.vite
+frontend/public/angel-paint/app
+**/.vite
+**/.vite-temp
 frontend/*.tsbuildinfo
-entropy_app/static
+entropy_app/static/dist
+
+# The backend image needs only the product charter and MVP scope.
+docs/**
+!docs/CHARTER.md
+!docs/MVP.md
 

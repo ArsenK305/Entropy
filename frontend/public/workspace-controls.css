@@ -154,6 +154,51 @@
   background: #11141a;
 }
 
+.workspace-help-actions .workspace-help-recovery {
+  margin-top: 3px;
+  border-color: #684344;
+  background: #191416;
+}
+
+.workspace-help-recovery > div { min-width: 0; }
+.workspace-help-recovery > span { color: #ff8e83 !important; font-size: 15px !important; }
+.workspace-help-recovery small { overflow-wrap: anywhere; }
+
+.workspace-help-command-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+  margin: 7px 0 10px;
+}
+
+.workspace-help-command {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  padding: 9px 10px;
+  overflow-wrap: anywhere;
+  border: 1px solid #35323a;
+  border-radius: 6px;
+  background: #0d0e13;
+  color: #d4d7df;
+  font: 10px/1.5 var(--mono);
+  white-space: pre-wrap;
+}
+
+.workspace-help-command-copy {
+  min-height: 33px;
+  padding: 6px 9px !important;
+  border: 1px solid #353943 !important;
+  border-radius: 6px;
+  background: #171a21 !important;
+  color: #aeb3c0 !important;
+  white-space: nowrap;
+}
+
+.workspace-help-command-copy:hover { border-color: var(--cyan) !important; color: #fff !important; }
+.workspace-help-command-error { grid-column: 1 / -1; color: #f0b1a9 !important; }
+
 .workspace-help-actions article > span {
   color: #f2a837;
   font: 10px/1.6 var(--mono);
@@ -313,7 +358,56 @@
 .empty-activity button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 .message-copy-status { color: var(--green); font-size: 9px; }
 
+.application-match-dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-width: none;
+  max-height: min(720px, calc(100dvh - 32px));
+  margin: auto;
+  padding: 22px;
+  overflow: auto;
+  border: 1px solid #343943;
+  border-radius: 14px;
+  background: linear-gradient(145deg, #171a22, #101218 72%);
+  color: var(--text);
+  box-shadow: 0 26px 90px #000b;
+}
+.application-match-dialog::backdrop { background: #05070cbb; backdrop-filter: blur(7px); }
+.application-match-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.application-match-header h2 { margin: 7px 0 0; font-size: clamp(20px, 4vw, 26px); letter-spacing: -.04em; }
+.application-match-dialog .workspace-help-intro { margin-bottom: 16px; }
+.application-match-list { display: grid; gap: 8px; }
+.application-match-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  padding: 13px 14px;
+  border: 1px solid #303641;
+  border-radius: 9px;
+  background: #11151c;
+  color: #dfe2e9;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.application-match-option:hover { border-color: var(--cyan); background: #151d22; }
+.application-match-option:focus-visible,
+.application-match-footer button:focus-visible,
+.application-match-dialog .workspace-help-close:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
+.application-match-option > span:first-child { display: grid; min-width: 0; gap: 4px; }
+.application-match-option b { overflow-wrap: anywhere; font-size: 12px; }
+.application-match-option small { color: #969daa; font-size: 10px; }
+.application-match-option > span:last-child { flex: none; color: var(--cyan); font-size: 10px; }
+.application-match-count { margin: 12px 0 0; color: #979daa; font-size: 10px; line-height: 1.5; }
+.application-match-footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 18px; padding-top: 14px; border-top: 1px solid #2c3039; }
+.application-match-footer button { padding: 8px 11px; border: 1px solid #343943; border-radius: 7px; background: #171a21; color: #c6cad4; font: inherit; font-size: 10px; cursor: pointer; }
+.application-match-footer button:first-child { border-color: #3d4a51; color: var(--cyan); }
+.application-match-footer button:hover { border-color: var(--cyan); color: #fff; }
+
 @media (max-width: 580px) {
   .workspace-help { padding: 19px; }
   .workspace-help-actions article { padding: 12px; }
+  .application-match-dialog { padding: 18px; }
+  .application-match-option { align-items: flex-start; padding: 12px; }
 }

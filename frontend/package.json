@@ -3,16 +3,42 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "workspaces": [
+    "modules/angel-paint"
+  ],
   "scripts": {
+    "predev": "npm --workspace modules/angel-paint run build",
     "dev": "vite",
-    "build": "tsc -b && npm run check:interactions && npm run test:career-ui && npm run test:career-import && npm run test:text-formatting && npm run test:task-ui && npm run test:api && npm run test:argus && npm run test:observability && npm run test:navigation && vite build",
+    "prebuild": "npm --workspace modules/angel-paint run typecheck && npm --workspace modules/angel-paint test && npm --workspace modules/angel-paint run build",
+    "build": "tsc -b && npm run check:interactions && npm run test:accessibility && npm run test:auth-gate && npm run test:conversation-utils && npm run test:chat-turn-progress && npm run test:career-ui && npm run test:career-activity-request && npm run test:career-action-items && npm run test:career-workflow && npm run test:career-import && npm run test:career-pagination && npm run test:career-board && npm run test:career-calendar && npm run test:career-packet && npm run test:local-date && npm run test:career-presentation && npm run test:text-formatting && npm run test:rich-text-links && npm run test:clipboard && npm run test:task-ui && npm run test:api && npm run test:argus && npm run test:observability && npm run test:workspace-activity && npm run test:navigation && npm run test:tunnel-guard && npm run test:vite-proxy && vite build",
+    "postbuild": "npm run test:fabric-svg-guard && npm run check:angel-paint-build",
+    "test:fabric-svg-guard": "node scripts/test-fabric-svg-guard.cjs",
+    "check:angel-paint-build": "node scripts/check-angel-paint-build.cjs",
+    "test:auth-gate": "vitest run src/auth/AuthGate.test.ts src/auth/sessionStorage.test.ts src/auth/sessionRequestGuard.test.ts src/auth/fetchWithTimeout.test.ts src/auth/passwordChangePolicy.test.ts src/auth/user-management-api.test.ts modules/angel-paint/src/auth/passwordChangeNotice.test.ts",
     "check:interactions": "node scripts/check-interactions.cjs",
+    "test:accessibility": "node scripts/test-accessibility.cjs",
+    "test:conversation-utils": "node scripts/test-conversation-utils.cjs",
+    "test:chat-turn-progress": "node scripts/test-chat-turn-progress.cjs",
     "test:api": "node scripts/test-api.cjs",
     "test:argus": "node scripts/test-argus-utils.cjs",
     "test:observability": "node scripts/test-observability-utils.cjs",
+    "test:workspace-activity": "node scripts/test-workspace-activity.cjs",
+    "test:tunnel-guard": "node scripts/test-public-tunnel-api.cjs",
+    "test:vite-proxy": "node scripts/test-vite-proxy-target.cjs",
     "test:career-ui": "node scripts/test-career-applications.cjs",
+    "test:career-activity-request": "node scripts/test-career-activity-request-id.cjs",
+    "test:career-action-items": "node scripts/test-career-action-items.cjs",
+    "test:career-workflow": "node scripts/test-career-workflow.cjs",
     "test:career-import": "node scripts/test-career-import.cjs",
+    "test:career-pagination": "node scripts/test-career-pagination.cjs",
+    "test:career-board": "node scripts/test-career-board.cjs",
+    "test:career-calendar": "node scripts/test-career-calendar.cjs",
+    "test:career-packet": "node scripts/test-career-packet.cjs",
+    "test:local-date": "node scripts/test-local-date.cjs",
+    "test:career-presentation": "node scripts/test-career-presentation.cjs",
     "test:text-formatting": "node scripts/test-text-formatting.cjs",
+    "test:rich-text-links": "node scripts/test-rich-text-links.cjs",
+    "test:clipboard": "node scripts/test-clipboard.cjs",
     "test:task-ui": "node scripts/test-task-workspace.cjs",
     "test:navigation": "node scripts/test-workspace-navigation.cjs",
     "typecheck": "tsc -b --pretty"
@@ -20,6 +46,9 @@
   "dependencies": {
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
+  },
+  "overrides": {
+    "@mapbox/node-pre-gyp": "^2.0.3"
   },
   "devDependencies": {
     "@types/react": "^19.1.8",

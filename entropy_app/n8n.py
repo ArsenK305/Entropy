@@ -5,8 +5,9 @@ from __future__ import annotations
 import json
 import os
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlparse
-from urllib.request import Request, urlopen
+from urllib.request import Request
+
+from entropy_app.http_client import is_allowed_service_url, open_without_redirects
 
 
 def order_status_for_event(source: str, event_type: str, status: str) -> str | None:
@@ -27,8 +28,7 @@ def order_status_for_event(source: str, event_type: str, status: str) -> str | N
 
 def configured() -> bool:
     value = os.environ.get("ENTROPY_N8N_WEBHOOK_URL", "").strip()
-    parsed = urlparse(value)
-    return parsed.scheme in {"http", "https"} and bool(parsed.netloc)
+    return is_allowed_service_url(value)
 
 
 def event_token_configured() -> bool:
@@ -64,7 +64,7 @@ def dispatch_order(order: dict) -> tuple[bool, str, int | None]:
             },
             method="POST",
         )
-        with urlopen(request, timeout=5) as response:
+        with open_without_redirects(request, timeout=5) as response:
             if 200 <= response.status < 300:
                 return True, "accepted", response.status
             return False, "rejected", response.status

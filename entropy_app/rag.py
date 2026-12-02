@@ -8,21 +8,58 @@ import os
 import re
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
-from urllib.request import Request, urlopen
+from urllib.request import Request
+
+from entropy_app.http_client import is_allowed_service_url, open_without_redirects
 
 
 class RagError(RuntimeError):
     """The RAG endpoint is unavailable or returned an invalid response."""
+
+    _FAILURE_CODES = {
+        "upstream_error",
+        "http_status",
+        "timeout",
+        "connection_error",
+        "request_error",
+        "response_too_large",
+        "invalid_json",
+        "invalid_response",
+    }
+
+    def __init__(
+        self,
+        message: str = "RAG endpoint failed.",
+        *,
+        failure_code: str = "upstream_error",
+        upstream_status: int | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.failure_code = (
+            failure_code if failure_code in self._FAILURE_CODES else "upstream_error"
+        )
+        self.upstream_status = (
+            upstream_status
+            if isinstance(upstream_status, int)
+            and not isinstance(upstream_status, bool)
+            and 100 <= upstream_status <= 599
+            else None
+        )
 
 
 class RagNotConfigured(RagError):
     """The search webhook URL or authentication has not been configured."""
 
 
+MAX_RAG_RESULTS = 5
+MAX_RAG_RESULT_CONTENT_CHARS = 8_000
+MAX_RAG_TOTAL_CONTENT_CHARS = 24_000
+MAX_RAG_RESPONSE_BYTES = 128_000
+
+
 def configured() -> bool:
     value = os.environ.get("ENTROPY_RAG_SEARCH_WEBHOOK_URL", "").strip()
-    parsed = urlparse(value)
-    return parsed.scheme in {"http", "https"} and bool(parsed.netloc)
+    return is_allowed_service_url(value)
 
 
 def authentication_configured() -> bool:
@@ -39,8 +76,8 @@ def ready() -> bool:
 def _validated_results(scope: str, values: object) -> list[dict]:
     if not isinstance(values, list):
         raise RagError("RAG returned an invalid result list.")
-    results = []
-    for value in values[:5]:
+    validated = []
+    for value in values[:MAX_RAG_RESULTS]:
         if not isinstance(value, dict) or value.get("scope") != scope:
             continue
         content = value.get("content")
@@ -60,17 +97,32 @@ def _validated_results(scope: str, values: object) -> list[dict]:
         source_url = _validated_source_url(value.get("source_url"))
         if source_url is None and kind == "drive":
             source_url = _drive_source_url(source_id)
-        results.append(
+        validated.append(
             {
                 "scope": scope,
                 "source_id": source_id[:160],
                 "title": title[:240],
-                "content": content[:8_000],
+                "content": content[:MAX_RAG_RESULT_CONTENT_CHARS],
                 "score": score,
                 "kind": kind[:40],
                 "source_url": source_url,
             }
         )
+
+    # Share the aggregate character budget across the valid, ranked results.
+    # This preserves coverage when one retrieved passage is unusually large.
+    results = []
+    remaining_budget = MAX_RAG_TOTAL_CONTENT_CHARS
+    remaining_results = len(validated)
+    for value in validated:
+        content_budget = min(
+            MAX_RAG_RESULT_CONTENT_CHARS,
+            remaining_budget // remaining_results,
+        )
+        content = value["content"][:content_budget]
+        results.append({**value, "content": content})
+        remaining_budget -= len(content)
+        remaining_results -= 1
     return results
 
 
@@ -119,12 +171,16 @@ def search(scope: str, question: str) -> dict:
         raise ValueError("Unsupported RAG scope.")
     if not isinstance(question, str) or not question.strip() or len(question) > 2_000:
         raise ValueError("Question must contain 1 to 2000 characters.")
-    if not configured():
+    url = os.environ.get("ENTROPY_RAG_SEARCH_WEBHOOK_URL", "").strip()
+    if not url:
         raise RagNotConfigured("RAG search webhook URL is not configured.")
+    if not is_allowed_service_url(url):
+        raise RagNotConfigured(
+            "RAG search webhook URL must use HTTPS except for localhost or loopback."
+        )
     if not authentication_configured():
         raise RagNotConfigured("RAG search webhook token is not configured.")
 
-    url = os.environ["ENTROPY_RAG_SEARCH_WEBHOOK_URL"].strip()
     payload = {"scope": scope, "question": question.strip()}
     headers = {"Content-Type": "application/json; charset=utf-8", "Accept": "application/json"}
     token = os.environ.get("ENTROPY_RAG_WEBHOOK_TOKEN", "").strip()
@@ -137,22 +193,51 @@ def search(scope: str, question: str) -> dict:
         method="POST",
     )
     try:
-        with urlopen(request, timeout=12) as response:
+        with open_without_redirects(request, timeout=12) as response:
             if not 200 <= response.status < 300:
-                raise RagError("RAG search webhook returned an unsuccessful status.")
-            raw_response = response.read(128_000)
+                raise RagError(
+                    "RAG search webhook returned an unsuccessful status.",
+                    failure_code="http_status",
+                    upstream_status=response.status,
+                )
+            raw_response = response.read(MAX_RAG_RESPONSE_BYTES + 1)
+            if len(raw_response) > MAX_RAG_RESPONSE_BYTES:
+                raise RagError(
+                    "RAG search webhook response exceeded the size limit.",
+                    failure_code="response_too_large",
+                )
     except HTTPError as error:
         error.close()
-        raise RagError("RAG search webhook could not be reached.") from error
+        raise RagError(
+            "RAG search webhook could not be reached.",
+            failure_code="http_status",
+            upstream_status=error.code,
+        ) from error
     except (URLError, TimeoutError, OSError, ValueError) as error:
-        raise RagError("RAG search webhook could not be reached.") from error
+        reason = getattr(error, "reason", None)
+        failure_code = (
+            "timeout"
+            if isinstance(error, TimeoutError) or isinstance(reason, TimeoutError)
+            else "request_error"
+            if isinstance(error, ValueError)
+            else "connection_error"
+        )
+        raise RagError(
+            "RAG search webhook could not be reached.",
+            failure_code=failure_code,
+        ) from error
 
     try:
         body = json.loads(raw_response.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
-        raise RagError("RAG search webhook returned invalid JSON.") from error
+        raise RagError(
+            "RAG search webhook returned invalid JSON.", failure_code="invalid_json"
+        ) from error
     if not isinstance(body, dict) or body.get("ok") is not True or body.get("scope") != scope:
-        raise RagError("RAG search webhook returned an invalid response.")
+        raise RagError(
+            "RAG search webhook returned an invalid response.",
+            failure_code="invalid_response",
+        )
     return {
         "ok": True,
         "scope": scope,

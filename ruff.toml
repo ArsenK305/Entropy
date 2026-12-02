@@ -1,0 +1,11 @@
+target-version = "py312"
+
+[lint]
+select = ["E4", "E7", "E9", "F"]
+
+[lint.per-file-ignores]
+# Load .env before importing application modules that initialize configuration.
+"app.py" = ["E402"]
+# Add the project root to sys.path before importing the application package.
+"scripts/seed_video_preview.py" = ["E402"]
+"migrations/env.py" = ["E402"]

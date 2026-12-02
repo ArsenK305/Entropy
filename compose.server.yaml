@@ -1,0 +1,112 @@
+# Standalone private demo/admin candidate. Do not merge with compose.yaml.
+# Start postgres/backend and bootstrap an administrator BEFORE starting frontend.
+services:
+  postgres:
+    image: postgres:16-alpine@sha256:f377d590e5474681d4d7838635031a2b50647923b7abfa803ce9b5ff35d5c663
+    environment:
+      POSTGRES_DB: entropy_server
+      POSTGRES_USER: entropy_server
+      POSTGRES_PASSWORD: ${ENTROPY_SERVER_DB_PASSWORD:?Set a private 64-character hex password}
+    volumes:
+      - server-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U entropy_server -d entropy_server"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+    logging: &bounded-logs
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  backend:
+    image: ${ENTROPY_SERVER_BACKEND_IMAGE:-entropy/backend:server-candidate}
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    environment:
+      ENTROPY_DATABASE_URL: postgresql+psycopg://entropy_server:${ENTROPY_SERVER_DB_PASSWORD:?Set a private password}@postgres:5432/entropy_server
+      ENTROPY_MODE: demo
+      ENTROPY_HOST: 0.0.0.0
+      ENTROPY_PORT: "8765"
+      ENTROPY_AUTH_ENABLED: "1"
+      ENTROPY_AUTH_COOKIE_SECURE: "1"
+      ENTROPY_AUTH_SESSION_HOURS: "24"
+      ENTROPY_MINIAPP_PREVIEW: "0"
+      ENTROPY_TELEGRAM_POLLING: "0"
+      OPENAI_API_KEY: ""
+      TELEGRAM_BOT_TOKEN: ""
+      TELEGRAM_MINIAPP_URL: ""
+      ENTROPY_N8N_WEBHOOK_URL: ""
+      ENTROPY_N8N_EVENT_TOKEN: ""
+      ENTROPY_RAG_SEARCH_WEBHOOK_URL: ""
+      ENTROPY_RAG_WEBHOOK_TOKEN: ""
+      ENTROPY_WORKSPACE_AGENT_EVENT_TOKEN: ""
+    volumes:
+      - type: bind
+        source: ${ENTROPY_SERVER_CONTEXT_DIR:?Set the private context directory}/entropy_memory.md
+        target: /app/data/entropy_memory.md
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${ENTROPY_SERVER_CONTEXT_DIR:?Set the private context directory}/career_profile.md
+        target: /app/data/career_profile.md
+        bind:
+          create_host_path: false
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["sh", "-ec", "python -m alembic upgrade head && exec python app.py"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    restart: unless-stopped
+    stop_grace_period: 5m
+    logging: *bounded-logs
+    networks:
+      default:
+        aliases:
+          - entropy-backend
+
+  frontend:
+    image: ${ENTROPY_SERVER_FRONTEND_IMAGE:-entropy/frontend:server-candidate}
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    environment:
+      ENTROPY_SERVER_DOMAIN: ${ENTROPY_SERVER_DOMAIN:?Set the TLS hostname}
+      NGINX_ENVSUBST_FILTER: ^ENTROPY_SERVER_DOMAIN$
+    volumes:
+      - type: bind
+        source: ./deploy/server-nginx.conf.template
+        target: /etc/nginx/templates/default.conf.template
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${ENTROPY_SERVER_TLS_DIR:?Set the private TLS directory}
+        target: /etc/nginx/entropy-tls
+        read_only: true
+        bind:
+          create_host_path: false
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      # Stay local until the operator deliberately authorizes public exposure.
+      - "${ENTROPY_SERVER_BIND_ADDRESS:-127.0.0.1}:${ENTROPY_SERVER_HTTPS_PORT:-443}:8443"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    logging: *bounded-logs
+
+volumes:
+  server-postgres-data:

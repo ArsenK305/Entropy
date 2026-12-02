@@ -1,4 +1,5 @@
 import type { ElementType, ReactNode } from "react";
+import { safeExternalHttpsHref } from "./external-links";
 
 type BlockType = "paragraph" | "heading" | "list" | "quote" | "code";
 interface Block {
@@ -13,7 +14,7 @@ const blockStart = /^(#{1,6}\s+|\s*[-*+]\s+|\s*\d+[.)]\s+|>\s?|```)/;
 
 function inline(text: string): ReactNode[] {
   const parts: ReactNode[] = [];
-  const pattern = /(\[[^\]\n]{1,240}\]\(https:\/\/(?:drive|docs)\.google\.com\/[^\s)]{1,2048}\)|\*\*[^*]+\*\*|__[^_]+__|`[^`]+`|\*[^*]+\*|_[^_]+_)/g;
+  const pattern = /(\[[^\]\n]{1,240}\]\(https:\/\/[^\s)<>]{1,2048}\)|https:\/\/[^\s<>()]{1,2048}|\*\*[^*]+\*\*|__[^_]+__|`[^`]+`|\*[^*]+\*|_[^_]+_)/g;
   let last = 0;
   let match: RegExpExecArray | null;
   while ((match = pattern.exec(text))) {
@@ -21,14 +22,17 @@ function inline(text: string): ReactNode[] {
     const token = match[0];
     const link = token.match(/^\[([^\]]+)\]\((https:\/\/[^)]+)\)$/);
     if (link) {
-      try {
-        const parsed = new URL(link[2]);
-        if (parsed.protocol === "https:" && ["drive.google.com", "docs.google.com"].includes(parsed.hostname)) {
-          parts.push(<a key={match.index} href={parsed.href} target="_blank" rel="noopener noreferrer">{link[1]}</a>);
-        } else {
-          parts.push(token);
-        }
-      } catch {
+      const href = safeExternalHttpsHref(link[2]);
+      if (href) parts.push(<a key={match.index} href={href} target="_blank" rel="noopener noreferrer">{link[1]}</a>);
+      else parts.push(token);
+    } else if (token.startsWith("https://")) {
+      const trailing = token.match(/[.,!?;:]+$/u)?.[0] || "";
+      const candidate = trailing ? token.slice(0, -trailing.length) : token;
+      const href = safeExternalHttpsHref(candidate);
+      if (href) {
+        parts.push(<a key={match.index} href={href} target="_blank" rel="noopener noreferrer">{candidate}</a>);
+        if (trailing) parts.push(trailing);
+      } else {
         parts.push(token);
       }
     } else if (token.startsWith("**") || token.startsWith("__")) {

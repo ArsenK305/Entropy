@@ -10,7 +10,8 @@ sys.path.insert(0, str(ROOT))
 
 from entropy_app.dotenv import load_env_file
 
-load_env_file(ROOT / ".env")
+if not os.environ.get("ENTROPY_DATABASE_URL"):
+    load_env_file(ROOT / ".env")
 
 from alembic import context
 from sqlalchemy import engine_from_config, pool

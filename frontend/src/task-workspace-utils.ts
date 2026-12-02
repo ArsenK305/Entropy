@@ -1,10 +1,21 @@
-import type { Task, TaskStatus } from "./api";
+import type { Task, TaskEvent, TaskStatus } from "./api";
 
 export type TaskFilter = "all" | "active" | "completed" | "attention";
 type TaskReview = { status?: string; verdict?: string | null };
 type TaskReviewResult = { psyche_review?: TaskReview };
 
 const activeStatuses: TaskStatus[] = ["queued", "planning", "running", "delegated"];
+
+export function taskMilestones(events: TaskEvent[]) {
+  return {
+    planDone: events.some((event) => event.event_type === "task.plan.ready"
+      || (!event.event_type && event.actor === "Entropy" && event.detail.includes("План сформирован"))),
+    executionDone: events.some((event) => event.event_type === "task.developer.completed"
+      || (!event.event_type && event.actor === "Veltrics" && /ответ модели готов|результат готов/i.test(event.detail))),
+    reviewDone: events.some((event) => ["task.review.completed", "task.review.unavailable"].includes(event.event_type || "")
+      || (!event.event_type && event.actor === "Psyche" && /проверка завершена|проверка недоступна/i.test(event.detail))),
+  };
+}
 
 export function taskPrimaryActionLabel(status: TaskStatus) {
   if (status === "failed" || status === "interrupted") return "Подготовить повтор";

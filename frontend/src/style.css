@@ -74,6 +74,12 @@ button:not(:disabled), summary { cursor: pointer; }
 @media (max-width:700px) { .turn-recovery-notice { align-items:flex-start; flex-direction:column; } }
 .task-card { display: block; width: 100%; color: inherit; text-align: left; font: inherit; }
 .activity-panel { min-height: 0; overflow-y: auto; overflow-x: hidden; }
+.panel-status.stale { border-color: #574237; background: #211914; color: #e4c7b5; }
+.panel-status.stale .status-orb { background: #d89a73; box-shadow: 0 0 8px #d89a7377; }
+.workspace-refresh-error { margin: 10px 20px 0; }
+.workspace-refresh-error span { overflow-wrap: anywhere; }
+.workspace-refresh-actions { display:flex; flex:none; flex-wrap:wrap; gap:8px; }
+@media (max-width:700px) { .workspace-refresh-error { margin: 8px 12px 0; } }
 .task-section { min-width: 0; }
 .task-list { min-width: 0; max-height: clamp(140px, 28vh, 280px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding-right: 2px; }
 .task-card { min-width: 0; overflow: hidden; }
@@ -98,3 +104,77 @@ button:not(:disabled), summary { cursor: pointer; }
 .detail-event b { display:block; margin-bottom:3px; color:#a99adc; font-size:11px; }
 .detail-event span { display:block; }
 @media (max-width:700px) { .task-dialog-content { padding:14px; } .task-dialog-header { padding:16px; } }
+
+/* Respect the operating system's reduced-motion preference across all screens. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.entropy-auth-screen { min-height: 100vh; display: grid; place-items: center; padding: 24px; color: var(--text); background: radial-gradient(ellipse at 50% 38%, rgba(36, 43, 68, .42), transparent 50%), var(--bg); }
+.entropy-auth-card { width: min(100%, 400px); padding: 34px; border: 1px solid var(--line); border-radius: 16px; background: color-mix(in srgb, var(--panel) 94%, transparent); box-shadow: 0 28px 80px #0007; }
+.entropy-auth-mark { width: 38px; height: 38px; display: grid; place-items: center; margin-bottom: 22px; border: 1px solid #3d4659; border-radius: 12px; color: var(--cyan); background: #121923; font: 700 17px var(--mono); }
+.entropy-auth-eyebrow { margin: 0 0 9px; color: var(--cyan); font: 9px var(--mono); letter-spacing: 1.5px; }
+.entropy-auth-card h1 { margin: 0; color: var(--text); font-size: 24px; letter-spacing: -.8px; }
+.entropy-auth-description { margin: 9px 0 22px; color: var(--muted); font-size: 12px; line-height: 1.65; }
+.entropy-auth-form { display: grid; gap: 15px; }
+.entropy-auth-form label { display: grid; gap: 7px; color: #b7bdca; font-size: 11px; }
+.entropy-auth-form input { width: 100%; min-height: 42px; padding: 0 11px; border: 1px solid #303746; border-radius: 7px; outline: none; color: var(--text); background: #090c12; font: 13px var(--sans); }
+.entropy-auth-form input:focus { border-color: #71d9da; box-shadow: 0 0 0 3px #71d9da1f; }
+.entropy-auth-submit { min-height: 42px; margin-top: 3px; border: 1px solid #418d90; border-radius: 7px; color: #e7ffff; background: #173337; font: 650 12px var(--sans); cursor: pointer; }
+.entropy-auth-submit:hover:not(:disabled) { background: #1c4145; }
+.entropy-auth-submit:disabled { opacity: .65; cursor: wait; }
+.entropy-auth-error { margin: 0; color: #f0a0a0; font-size: 11px; line-height: 1.5; }
+.entropy-auth-success { margin: 0 0 16px; padding: 9px 11px; border: 1px solid #315b50; border-radius: 7px; color: #b6e5cf; background: #12241e; font-size: 11px; line-height: 1.5; }
+.entropy-auth-loading { color: var(--muted); font: 11px var(--mono); }
+.profile-menu-popover button { width: 100%; text-align: left; }
+.password-change-dialog { position: fixed; width: min(440px, calc(100vw - 28px)); max-height: min(88vh, 760px); margin: auto; padding: 0; overflow: auto; border: 1px solid #343b49; border-radius: 14px; color: var(--text); background: #10141c; box-shadow: 0 24px 90px #000b; }
+.password-change-dialog::backdrop { background: #05070bb8; backdrop-filter: blur(5px); }
+.password-change-shell { padding: 22px; }
+.password-change-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.password-change-header h2 { margin: 0; font-size: 18px; }
+.password-change-close { width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); background: var(--panel-2); font: 22px/1 var(--sans); cursor: pointer; }
+.password-change-description { margin: 14px 0 18px; color: var(--muted); font-size: 11px; line-height: 1.65; }
+.password-change-form { display: grid; gap: 13px; }
+.password-change-form label { display: grid; gap: 6px; color: #b7bdca; font-size: 11px; }
+.password-change-form input { width: 100%; min-height: 40px; padding: 0 10px; border: 1px solid #303746; border-radius: 7px; outline: none; color: var(--text); background: #090c12; font: 12px var(--sans); }
+.password-change-form input:focus { border-color: #71d9da; box-shadow: 0 0 0 3px #71d9da1f; }
+.password-change-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 3px; }
+.password-change-actions button { min-height: 38px; padding: 0 12px; }
+.password-change-cancel { border: 1px solid var(--line); border-radius: 7px; color: #b7bdca; background: var(--panel-2); font: 600 11px var(--sans); cursor: pointer; }
+.password-change-actions button:disabled,.password-change-close:disabled { opacity: .65; cursor: wait; }
+@media (max-width: 480px) { .password-change-shell { padding: 18px; } }
+@media (max-width: 480px) { .entropy-auth-screen { padding: 16px; } .entropy-auth-card { padding: 25px 21px; } }
+
+.route-loading,
+.route-load-error {
+  min-height: 55vh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  padding: 24px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.route-load-error p {
+  max-width: 420px;
+  margin: 0;
+  line-height: 1.6;
+}
+
+.route-load-error button {
+  padding: 9px 13px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--text);
+  cursor: pointer;
+}

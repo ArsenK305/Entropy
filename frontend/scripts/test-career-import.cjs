@@ -6,6 +6,10 @@ const ts = require("typescript");
 
 const sourcePath = path.join(__dirname, "..", "src", "career-application-csv.ts");
 const source = fs.readFileSync(sourcePath, "utf8");
+const importComponentSource = fs.readFileSync(
+  path.join(__dirname, "..", "src", "CareerApplicationsImport.tsx"),
+  "utf8",
+);
 const utilityPath = path.join(__dirname, "..", "src", "career-application-utils.ts");
 const utilitySource = fs.readFileSync(utilityPath, "utf8");
 const utilityCompiled = ts.transpileModule(utilitySource, {
@@ -19,6 +23,52 @@ const runUtilityModule = vm.runInThisContext(`(function (exports, require, modul
   filename: utilityPath,
 });
 runUtilityModule(utilityModule.exports, require, utilityModule);
+const externalLinksPath = path.join(__dirname, "..", "src", "external-links.ts");
+const externalLinksSource = fs.readFileSync(externalLinksPath, "utf8");
+const externalLinksCompiled = ts.transpileModule(externalLinksSource, {
+  compilerOptions: {
+    module: ts.ModuleKind.CommonJS,
+    target: ts.ScriptTarget.ES2022,
+  },
+}).outputText;
+const externalLinksModule = { exports: {} };
+const runExternalLinksModule = vm.runInThisContext(
+  `(function (exports, require, module) {${externalLinksCompiled}\n})`,
+  { filename: externalLinksPath },
+);
+runExternalLinksModule(externalLinksModule.exports, require, externalLinksModule);
+const contactEmailPath = path.join(__dirname, "..", "src", "contact-email.ts");
+const contactEmailSource = fs.readFileSync(contactEmailPath, "utf8");
+const contactEmailCompiled = ts.transpileModule(contactEmailSource, {
+  compilerOptions: {
+    module: ts.ModuleKind.CommonJS,
+    target: ts.ScriptTarget.ES2022,
+  },
+}).outputText;
+const contactEmailModule = { exports: {} };
+const runContactEmailModule = vm.runInThisContext(
+  `(function (exports, require, module) {${contactEmailCompiled}\n})`,
+  { filename: contactEmailPath },
+);
+runContactEmailModule(
+  contactEmailModule.exports,
+  (id) => id === "./external-links" ? externalLinksModule.exports : require(id),
+  contactEmailModule,
+);
+const presentationPath = path.join(__dirname, "..", "src", "career-application-presentation.ts");
+const presentationSource = fs.readFileSync(presentationPath, "utf8");
+const presentationCompiled = ts.transpileModule(presentationSource, {
+  compilerOptions: {
+    module: ts.ModuleKind.CommonJS,
+    target: ts.ScriptTarget.ES2022,
+  },
+}).outputText;
+const presentationModule = { exports: {} };
+const runPresentationModule = vm.runInThisContext(
+  `(function (exports, require, module) {${presentationCompiled}\n})`,
+  { filename: presentationPath },
+);
+runPresentationModule(presentationModule.exports, require, presentationModule);
 const compiled = ts.transpileModule(source, {
   compilerOptions: {
     module: ts.ModuleKind.CommonJS,
@@ -29,19 +79,48 @@ const moduleRecord = { exports: {} };
 const runModule = vm.runInThisContext(`(function (exports, require, module) {${compiled}\n})`, {
   filename: sourcePath,
 });
-const localRequire = (id) => id === "./career-application-utils"
-  ? utilityModule.exports
-  : require(id);
+const localRequire = (id) => {
+  if (id === "./career-application-utils") return utilityModule.exports;
+  if (id === "./contact-email") return contactEmailModule.exports;
+  return require(id);
+};
 runModule(moduleRecord.exports, localRequire, moduleRecord);
 
 const {
+  buildCareerApplicationsCsv,
+  decodeCareerApplicationsCsvBytes,
   findCareerCsvDuplicates,
   getCareerImportPayloadSizeError,
   MAX_CAREER_CSV_BYTES,
   parseCareerApplicationsCsv,
   serializeCareerCsvCell,
 } = moduleRecord.exports;
+const { careerApplicationStatusMeta } = presentationModule.exports;
 const cases = [
+  ["applies only the latest selected CSV and duplicate check results", () => {
+    assert.match(importComponentSource, /const fileReadSequence = useRef\(0\)/u);
+    assert.match(importComponentSource, /const requestSequence = \+\+fileReadSequence\.current/u);
+    assert.match(importComponentSource, /if \(fileReadSequence\.current !== requestSequence\) return/u);
+    assert.match(importComponentSource, /if \(fileReadSequence\.current === requestSequence\) setChecking\(false\)/u);
+    assert.match(importComponentSource, /decodeCareerApplicationsCsvBytes\(csvBytes\)/u);
+  }],
+  ["decodes UTF-8 CSV and rejects invalid bytes before preview", () => {
+    const source = "Компания,Должность\nПример,Backend-разработчик\n";
+    const encoder = new TextEncoder();
+    const encoded = encoder.encode(source);
+    assert.equal(decodeCareerApplicationsCsvBytes(encoded.buffer), source);
+
+    const withBom = new Uint8Array([0xef, 0xbb, 0xbf, ...encoded]);
+    assert.equal(decodeCareerApplicationsCsvBytes(withBom.buffer), source);
+
+    const invalid = new Uint8Array(encoded.length + 1);
+    invalid.set(encoded);
+    invalid[invalid.length - 1] = 0xff;
+    assert.throws(
+      () => decodeCareerApplicationsCsvBytes(invalid.buffer),
+      /CSV должен быть сохранён в UTF-8/u,
+    );
+  }],
   ["quotes CSV cells and neutralizes spreadsheet formulas", () => {
     assert.equal(serializeCareerCsvCell('Recruiter, said "yes"'), '"Recruiter, said ""yes"""');
     assert.equal(serializeCareerCsvCell(null), '""');
@@ -62,7 +141,25 @@ const cases = [
     assert.equal(serializeCareerCsvCell("ordinary note"), '"ordinary note"');
   }],
   ["round-trips Entropy export columns, quotes, commas, and multiline text", () => {
-    const csv = '\uFEFFКомпания,Должность,Описание вакансии,Этап,Ссылка,Контакт,Профиль контакта,Город / формат,Зарплата,Следующий контакт,Заметки,Добавлена,Обновлена\r\n"Example, Inc.",Backend,"Требования: Python, FastAPI\nСтрока ""в кавычках""","Отклик отправлен",https://jobs.example/1,Алия,https://example.com/recruiter,Алматы,1–2 млн,15.11.2026,"Первая строка\nВторая ""цитата""",2026-11-01,2026-11-02\r\n';
+    const csv = buildCareerApplicationsCsv([{
+      id: "career-1",
+      company: "Example, Inc.",
+      job_title: "Backend",
+      job_description: 'Требования: Python, FastAPI\nСтрока "в кавычках"',
+      status: "applied",
+      source_url: "https://jobs.example.com/1",
+      contact_name: "Алия",
+      contact_email: "aliya@example.com",
+      contact_url: "https://example.com/recruiter",
+      location: "Алматы",
+      salary_range: "1–2 млн",
+      interest_rating: 4,
+      follow_up_date: "2026-11-15",
+      notes: 'Первая строка\nВторая "цитата"',
+      conversation_id: null,
+      created_at: "2026-11-01T00:00:00+00:00",
+      updated_at: "2026-11-02T00:00:00+00:00",
+    }], (status) => status === "applied" ? "Отклик отправлен" : status);
     const result = parseCareerApplicationsCsv(csv);
     assert.equal(result.errors.length, 0);
     assert.equal(result.rows.length, 1);
@@ -70,15 +167,58 @@ const cases = [
     assert.equal(result.rows[0].values.company, "Example, Inc.");
     assert.equal(result.rows[0].values.job_description, 'Требования: Python, FastAPI\nСтрока "в кавычках"');
     assert.equal(result.rows[0].values.status, "applied");
+    assert.equal(result.rows[0].values.contact_email, "aliya@example.com");
     assert.equal(result.rows[0].values.follow_up_date, "2026-11-15");
+    assert.equal(result.rows[0].values.interest_rating, 4);
     assert.equal(result.rows[0].values.notes, 'Первая строка\nВторая "цитата"');
     assert.equal(result.rows[0].values.conversation_id, null);
+  }],
+  ["round-trips every visible tracker stage using the actual UI labels", () => {
+    const statusEntries = Object.entries(careerApplicationStatusMeta);
+    const applications = statusEntries.map(([status], index) => ({
+      id: `career-${index}`,
+      company: `Company ${index}`,
+      job_title: `Role ${index}`,
+      job_description: "",
+      status,
+      source_url: "",
+      contact_name: "",
+      contact_email: "",
+      contact_url: "",
+      location: "",
+      salary_range: "",
+      follow_up_date: null,
+      notes: "",
+      conversation_id: null,
+      created_at: "2026-11-01T00:00:00+00:00",
+      updated_at: "2026-11-02T00:00:00+00:00",
+    }));
+    const csv = buildCareerApplicationsCsv(
+      applications,
+      (status) => careerApplicationStatusMeta[status].label,
+    );
+    const result = parseCareerApplicationsCsv(csv);
+
+    assert.deepEqual(result.errors, []);
+    assert.deepEqual(
+      result.rows.map((row) => row.values.status),
+      statusEntries.map(([status]) => status),
+    );
   }],
   ["detects semicolon CSV and English headings", () => {
     const result = parseCareerApplicationsCsv("Company;Job Title;Status;Follow-up date;Notes\nExample;Engineer;Interviewing;15.11.2026;Bring portfolio\n");
     assert.equal(result.errors.length, 0);
     assert.equal(result.rows[0].values.status, "interview");
     assert.equal(result.rows[0].values.follow_up_date, "2026-11-15");
+  }],
+  ["accepts blank or valid interest ratings and rejects values outside one to five", () => {
+    const valid = parseCareerApplicationsCsv("Company,Job Title,Interest 1-5\nExample,Engineer,5\nOther,Backend,\n");
+    assert.deepEqual(valid.errors, []);
+    assert.equal(valid.rows[0].values.interest_rating, 5);
+    assert.equal(valid.rows[1].values.interest_rating, null);
+    const invalid = parseCareerApplicationsCsv("Company,Job Title,Interest 1-5\nExample,Engineer,6\n");
+    assert.equal(invalid.rows.length, 0);
+    assert.match(invalid.errors[0], /оценка интереса должна быть числом от 1 до 5/u);
   }],
   ["round-trips archived status and defaults an empty status", () => {
     const result = parseCareerApplicationsCsv("Компания,Должность,Этап\nExample,Engineer,В архиве\nOther,Backend,\n");
@@ -97,6 +237,11 @@ const cases = [
     const result = parseCareerApplicationsCsv(`Company,Job Title,Job Description\nExample,Engineer,${"x".repeat(12_001)}\n`);
     assert.equal(result.rows.length, 0);
     assert.match(result.errors[0], /описание вакансии должны быть не длиннее 12000/u);
+  }],
+  ["rejects malformed or local recruiter email during CSV preview", () => {
+    const result = parseCareerApplicationsCsv("Company,Job Title,Email\nExample,Engineer,recruiter@localhost\n");
+    assert.equal(result.rows.length, 0);
+    assert.match(result.errors[0], /email контакта должен быть корректным публичным адресом/u);
   }],
   ["rejects PostgreSQL-incompatible NUL characters during CSV preview", () => {
     const result = parseCareerApplicationsCsv("Company,Job Title,Notes\nExample,Engineer,Unsafe\u0000note\n");

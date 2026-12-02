@@ -1,9 +1,21 @@
 import os
 import unittest
+from io import BytesIO
 from urllib.error import HTTPError
 from unittest.mock import patch
 
-from entropy_app.telegram_bot import TelegramBotPoller
+from entropy_app.telegram_bot import (
+    TELEGRAM_MESSAGE_LIMIT,
+    TELEGRAM_REPLY_CHUNK_LIMIT,
+    TelegramBotPoller,
+    split_telegram_message,
+)
+
+
+class ReadTrackingBytesIO(BytesIO):
+    def read(self, size=-1):
+        self.last_read_size = size
+        return super().read(size)
 
 
 class TelegramBotPollerTests(unittest.TestCase):
@@ -63,6 +75,33 @@ class TelegramBotPollerTests(unittest.TestCase):
         self.assertIn("Не получилось ответить", sent_text)
         self.assertNotIn("private search endpoint", sent_text)
 
+    def test_empty_question_handler_result_uses_safe_fallback(self):
+        self.bot = TelegramBotPoller("token-for-test", "https://example.com/miniapp", question_handler=lambda _question: "  ")
+        with patch.object(self.bot, "_api_call") as api_call:
+            self.bot._handle_update(
+                {"message": {"chat": {"id": 42, "type": "private"}, "text": "Есть ли оплата?"}}
+            )
+
+        self.assertIn("Не получилось ответить", api_call.call_args_list[1].args[1]["text"])
+
+    def test_long_question_reply_is_split_without_losing_text(self):
+        reply = ("Краткий абзац о продукте.\n\n" * 250)
+        chunks = split_telegram_message(reply)
+
+        self.assertEqual("".join(chunks), reply)
+        self.assertGreater(len(chunks), 1)
+        self.assertTrue(all(len(chunk) <= TELEGRAM_REPLY_CHUNK_LIMIT for chunk in chunks))
+        self.assertTrue(all(len(chunk) <= TELEGRAM_MESSAGE_LIMIT for chunk in chunks))
+
+        self.bot = TelegramBotPoller("token-for-test", "https://example.com/miniapp", question_handler=lambda _question: reply)
+        with patch.object(self.bot, "_api_call") as api_call:
+            self.bot._handle_update(
+                {"message": {"chat": {"id": 42, "type": "private"}, "text": "Расскажи подробнее"}}
+            )
+
+        sent_messages = [call.args[1]["text"] for call in api_call.call_args_list if call.args[0] == "sendMessage"]
+        self.assertEqual(sent_messages, chunks)
+
     def test_ignores_group_messages(self):
         with patch.object(self.bot, "_api_call") as api_call:
             self.bot._handle_update(
@@ -70,6 +109,15 @@ class TelegramBotPollerTests(unittest.TestCase):
             )
 
         api_call.assert_not_called()
+
+    def test_ignores_empty_private_messages_without_stopping_polling(self):
+        for text in ("", " \n  "):
+            with self.subTest(text=repr(text)), patch.object(self.bot, "_api_call") as api_call:
+                self.bot._handle_update(
+                    {"message": {"chat": {"id": 42, "type": "private"}, "text": text}}
+                )
+
+            api_call.assert_not_called()
 
     def test_rejects_non_https_or_parameterized_miniapp_urls(self):
         for url in (
@@ -101,12 +149,36 @@ class TelegramBotPollerTests(unittest.TestCase):
             fp=None,
         )
         with patch.object(error, "close", wraps=error.close) as close_error:
-            with patch("entropy_app.telegram_bot.urlopen", side_effect=error):
+            with patch("entropy_app.telegram_bot.open_without_redirects", side_effect=error):
                 with self.assertRaisesRegex(RuntimeError, "HTTP 409") as raised:
                     self.bot._api_call("getUpdates", {"timeout": 10}, timeout=15)
 
         self.assertNotIn("token-for-test", str(raised.exception))
         close_error.assert_called_once()
+
+    def test_api_response_is_bounded_and_closed(self):
+        response_body = ReadTrackingBytesIO(b'{"ok":true,"result":[]}')
+        with patch("entropy_app.telegram_bot.open_without_redirects", return_value=response_body):
+            result = self.bot._api_call("getUpdates", {"timeout": 10}, timeout=15)
+
+        self.assertEqual(result, [])
+        self.assertEqual(response_body.last_read_size, 1_000_001)
+        self.assertTrue(response_body.closed)
+
+    def test_oversized_api_response_is_rejected_and_closed(self):
+        response_body = ReadTrackingBytesIO(b"x" * 4)
+        with patch("entropy_app.telegram_bot.MAX_TELEGRAM_RESPONSE_BYTES", 3):
+            with patch("entropy_app.telegram_bot.open_without_redirects", return_value=response_body):
+                with self.assertRaisesRegex(RuntimeError, "oversized response"):
+                    self.bot._api_call("getUpdates", {"timeout": 10}, timeout=15)
+
+        self.assertEqual(response_body.last_read_size, 4)
+        self.assertTrue(response_body.closed)
+
+    def test_api_response_rejects_invalid_json(self):
+        with patch("entropy_app.telegram_bot.open_without_redirects", return_value=BytesIO(b"not-json")):
+            with self.assertRaisesRegex(RuntimeError, "JSONDecodeError"):
+                self.bot._api_call("getUpdates", {"timeout": 10}, timeout=15)
 
     def test_polling_logs_failure_and_continues_without_sensitive_data(self):
         def conflict(*_args, **_kwargs):

@@ -1,0 +1,51 @@
+{
+  "name": "@entropy/angel-paint",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
+    "daisyui": "^4.12.24",
+    "fabric": "7.4.0",
+    "gradient-parser": "^1.1.1",
+    "i18next": "^26.3.4",
+    "idb-keyval": "^6.2.1",
+    "immer": "^10.0.3",
+    "jsondiffpatch": "^0.7.7",
+    "lodash-es": "^4.17.21",
+    "lucide-react": "^0.544.0",
+    "perfect-freehand": "1.2.3",
+    "onnxruntime-web": "1.31.0-dev.20260914-8d85527a0",
+    "react": "^19.1.0",
+    "react-best-gradient-color-picker": "^3.0.14",
+    "react-dom": "^19.1.0",
+    "react-i18next": "^15.7.3",
+    "react-image-crop": "^11.0.7",
+    "roughjs": "^4.6.6",
+    "sortablejs": "^1.15.6",
+    "uuid": "^11.1.1",
+    "zustand": "^4.4.7",
+    "@erase2d/fabric": "1.2.3"
+  },
+  "devDependencies": {
+    "@types/lodash": "^4.14.191",
+    "@types/lodash-es": "^4.17.12",
+    "@types/node": "^18.11.18",
+    "@types/react": "^19.1.8",
+    "@types/react-dom": "^19.1.2",
+    "@types/sortablejs": "^1.15.8",
+    "@vitejs/plugin-react": "^4.7.0",
+    "autoprefixer": "^10.4.13",
+    "postcss": "^8.4.21",
+    "tailwindcss": "^3.4.17",
+    "typescript": "~5.8.3",
+    "vite": "^6.3.5",
+    "vite-plugin-svgr": "^4.2.0",
+    "vitest": "^5.1.1"
+  }
+}

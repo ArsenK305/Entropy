@@ -4,11 +4,61 @@ from io import BytesIO
 from unittest.mock import patch
 from urllib.error import HTTPError
 
+from sqlalchemy.exc import SQLAlchemyError
+
 import app
-from entropy_app.rag import RagError, _validated_results, authentication_configured, configured, ready, search
+from entropy_app.rag import (
+    MAX_RAG_RESPONSE_BYTES,
+    MAX_RAG_TOTAL_CONTENT_CHARS,
+    RagError,
+    _validated_results,
+    authentication_configured,
+    configured,
+    ready,
+    search,
+)
+
+
+class ReadTrackingBytesIO(BytesIO):
+    def read(self, size=-1):
+        self.last_read_size = size
+        return super().read(size)
 
 
 class RagResponseValidationTests(unittest.TestCase):
+    def test_webhook_configuration_requires_https_except_for_loopback(self):
+        with patch.dict(
+            os.environ,
+            {"ENTROPY_RAG_SEARCH_WEBHOOK_URL": "http://n8n.example/webhook"},
+        ):
+            self.assertFalse(configured())
+        with patch.dict(
+            os.environ,
+            {"ENTROPY_RAG_SEARCH_WEBHOOK_URL": "http://127.0.0.1:5678/webhook"},
+        ):
+            self.assertTrue(configured())
+
+    def test_oversized_webhook_response_is_rejected_and_closed(self):
+        response_body = ReadTrackingBytesIO(b"x" * 4)
+        response_body.status = 200
+        with (
+            patch.dict(
+                os.environ,
+                {
+                    "ENTROPY_RAG_SEARCH_WEBHOOK_URL": "https://n8n.example/webhook",
+                    "ENTROPY_RAG_WEBHOOK_TOKEN": "configured-token",
+                },
+            ),
+            patch("entropy_app.rag.MAX_RAG_RESPONSE_BYTES", 3),
+            patch("entropy_app.rag.open_without_redirects", return_value=response_body),
+        ):
+            with self.assertRaisesRegex(RagError, "exceeded the size limit"):
+                search("career", "test question")
+
+        self.assertTrue(response_body.closed)
+        self.assertEqual(response_body.last_read_size, 4)
+        self.assertEqual(MAX_RAG_RESPONSE_BYTES, 128_000)
+
     def test_http_error_response_is_closed_without_exposing_remote_body(self):
         response_body = BytesIO(b"private service detail")
         error = HTTPError("https://n8n.example/webhook", 500, "Internal Server Error", None, response_body)
@@ -20,13 +70,36 @@ class RagResponseValidationTests(unittest.TestCase):
                     "ENTROPY_RAG_WEBHOOK_TOKEN": "configured-token",
                 },
             ),
-            patch("entropy_app.rag.urlopen", side_effect=error),
+            patch("entropy_app.rag.open_without_redirects", side_effect=error),
         ):
             with self.assertRaisesRegex(RagError, "could not be reached") as raised:
                 search("career", "test question")
 
         self.assertTrue(response_body.closed)
         self.assertNotIn("private service detail", str(raised.exception))
+        self.assertEqual(raised.exception.failure_code, "http_status")
+        self.assertEqual(raised.exception.upstream_status, 500)
+
+    def test_timeout_is_classified_without_exposing_transport_details(self):
+        with (
+            patch.dict(
+                os.environ,
+                {
+                    "ENTROPY_RAG_SEARCH_WEBHOOK_URL": "https://n8n.example/webhook",
+                    "ENTROPY_RAG_WEBHOOK_TOKEN": "configured-token",
+                },
+            ),
+            patch(
+                "entropy_app.rag.open_without_redirects",
+                side_effect=TimeoutError("private network detail"),
+            ),
+        ):
+            with self.assertRaises(RagError) as raised:
+                search("career", "test question")
+
+        self.assertEqual(raised.exception.failure_code, "timeout")
+        self.assertIsNone(raised.exception.upstream_status)
+        self.assertNotIn("private network detail", str(raised.exception))
 
     def test_rag_readiness_requires_endpoint_and_usable_token(self):
         with patch.dict(
@@ -55,9 +128,25 @@ class RagResponseValidationTests(unittest.TestCase):
                     "ENTROPY_RAG_WEBHOOK_TOKEN": "disabled",
                 },
             ),
-            patch("entropy_app.rag.urlopen") as open_url,
+            patch("entropy_app.rag.open_without_redirects") as open_url,
         ):
             with self.assertRaisesRegex(RagError, "token is not configured"):
+                search("career", "test question")
+
+        open_url.assert_not_called()
+
+    def test_search_rejects_plain_http_for_a_remote_webhook(self):
+        with (
+            patch.dict(
+                os.environ,
+                {
+                    "ENTROPY_RAG_SEARCH_WEBHOOK_URL": "http://n8n.example/webhook",
+                    "ENTROPY_RAG_WEBHOOK_TOKEN": "configured-token",
+                },
+            ),
+            patch("entropy_app.rag.open_without_redirects") as open_url,
+        ):
+            with self.assertRaisesRegex(RagError, "must use HTTPS"):
                 search("career", "test question")
 
         open_url.assert_not_called()
@@ -85,6 +174,43 @@ class RagResponseValidationTests(unittest.TestCase):
         self.assertEqual(len(result[0]["title"]), 240)
         self.assertEqual(len(result[0]["content"]), 8_000)
 
+    def test_caps_aggregate_content_without_dropping_ranked_results(self):
+        rows = [
+            {
+                "scope": "career",
+                "source_id": f"source-{index}",
+                "title": f"Source {index}",
+                "content": str(index) * 8_000,
+            }
+            for index in range(5)
+        ]
+
+        result = _validated_results("career", rows)
+
+        self.assertEqual(
+            [item["source_id"] for item in result],
+            [f"source-{index}" for index in range(5)],
+        )
+        self.assertEqual(sum(len(item["content"]) for item in result), MAX_RAG_TOTAL_CONTENT_CHARS)
+        self.assertTrue(all(len(item["content"]) == 4_800 for item in result))
+
+    def test_short_early_result_does_not_starve_later_results(self):
+        rows = [
+            {
+                "scope": "career",
+                "source_id": f"source-{index}",
+                "title": f"Source {index}",
+                "content": "short" if index == 0 else "x" * 8_000,
+            }
+            for index in range(5)
+        ]
+
+        result = _validated_results("career", rows)
+
+        self.assertEqual(len(result[0]["content"]), 5)
+        self.assertEqual(sum(len(item["content"]) for item in result), MAX_RAG_TOTAL_CONTENT_CHARS)
+        self.assertEqual(len(result[1]["content"]), 5_998)
+
     def test_keeps_only_https_google_drive_source_links(self):
         rows = [
             {"scope": "career", "source_id": "ok", "title": "Profile", "content": "Python", "source_url": "https://drive.google.com/file/d/abc/view"},
@@ -99,6 +225,22 @@ class RagResponseValidationTests(unittest.TestCase):
         self.assertEqual(result[0]["source_url"], "https://drive.google.com/file/d/abc/view")
         self.assertEqual(result[1]["source_url"], "https://drive.google.com/file/d/a_%28b%29/view")
         self.assertTrue(all(item["source_url"] is None for item in result[2:]))
+
+    def test_preserves_source_kind_for_career_context_filtering(self):
+        result = _validated_results(
+            "career",
+            [
+                {
+                    "scope": "career",
+                    "source_id": "drive-synthetic-profile",
+                    "title": "Профиль кандидата",
+                    "content": "Тестовые данные.",
+                    "kind": "mock",
+                }
+            ],
+        )
+
+        self.assertEqual(result[0]["kind"], "mock")
 
     def test_builds_google_drive_link_when_index_did_not_return_source_url(self):
         file_id = "FAKEdriveID_1234567890-xyz"
@@ -152,6 +294,55 @@ class CareerRagContextTests(unittest.TestCase):
             "Источник знаний",
         )
 
+    def test_event_store_failure_keeps_retrieved_context_and_logs_no_private_text(self):
+        search_result = {
+            "results": [
+                {
+                    "scope": "career",
+                    "source_id": "career-profile-fixture",
+                    "title": "Подтверждённый стек",
+                    "content": "Python, FastAPI и PostgreSQL.",
+                    "kind": "drive",
+                    "score": 0.9,
+                }
+            ]
+        }
+        question = "private vacancy question"
+
+        with (
+            patch("app.rag.ready", return_value=True),
+            patch("app.rag.search", return_value=search_result),
+            patch(
+                "app.STORE.add_observability_event",
+                side_effect=SQLAlchemyError("private database details"),
+            ),
+            patch("entropy_app.rag_context.LOGGER.warning") as warning,
+        ):
+            context, sources = app.load_career_rag_context(question)
+
+        self.assertIn("Python, FastAPI и PostgreSQL", context)
+        self.assertEqual(sources, ["Подтверждённый стек"])
+        warning.assert_called_once()
+        message = warning.call_args.args[0] % warning.call_args.args[1:]
+        self.assertIn("rag.search.completed", message)
+        self.assertIn("SQLAlchemyError", message)
+        self.assertNotIn(question, message)
+        self.assertNotIn("private database details", message)
+
+    def test_empty_search_is_recorded_as_completed_without_approved_references(self):
+        with (
+            patch("app.rag.ready", return_value=True),
+            patch("app.rag.search", return_value={"results": []}),
+            patch("app.STORE.add_observability_event") as add_event,
+        ):
+            self.assertEqual(app.load_career_rag_context("Оцени вакансию"), ("", []))
+
+        self.assertEqual(
+            add_event.call_args.args[2:4],
+            ("rag.search.empty", "completed"),
+        )
+        self.assertIn("no approved references", add_event.call_args.args[4])
+
     def test_keeps_profile_and_rules_but_filters_fictional_candidate(self):
         search_result = {
             "results": [
@@ -178,6 +369,43 @@ class CareerRagContextTests(unittest.TestCase):
                     "content": "Марина Тестова — вымышленная кандидатка.",
                     "kind": "drive",
                     "score": 0.75,
+                },
+                {
+                    "scope": "career",
+                    "source_id": "drive-renamed-profile",
+                    "title": "Карьерный профиль.md",
+                    "content": (
+                        "# MOCK — вымышленный кандидат для проверки поиска\n\n"
+                        "`source_id`: `career-mock-candidate-001`\n"
+                        "`status`: синтетические тестовые данные; это не резюме Kars\n\n"
+                        "Кандидат: Марина Тестова. Вымышленная backend-разработчица."
+                    ),
+                    "kind": "drive",
+                    "score": 0.73,
+                },
+                {
+                    "scope": "career",
+                    "source_id": "drive-renamed-profile",
+                    "title": "Карьерный профиль.md",
+                    "content": "Марина Тестова: пять лет опыта в Halyk Bank.",
+                    "kind": "drive",
+                    "score": 0.72,
+                },
+                {
+                    "scope": "career",
+                    "source_id": "drive-status-marked-profile",
+                    "title": "Импортированный профиль.md",
+                    "content": "`status`: синтетические тестовые данные.",
+                    "kind": "drive",
+                    "score": 0.715,
+                },
+                {
+                    "scope": "career",
+                    "source_id": "drive-status-marked-profile",
+                    "title": "Импортированный профиль.md",
+                    "content": "Ненастоящий опыт: девять лет.",
+                    "kind": "drive",
+                    "score": 0.71,
                 },
                 {
                     "scope": "career",
@@ -242,7 +470,11 @@ class CareerRagContextTests(unittest.TestCase):
         self.assertEqual(context.count("Подтверждённый навык: Python."), 1)
         self.assertNotIn("вымышленного кандидата пять лет", context)
         self.assertNotIn("Марина Тестова", context)
+        self.assertNotIn("пять лет опыта в Halyk Bank", context)
+        self.assertNotIn("Ненастоящий опыт: девять лет", context)
         self.assertNotIn("drive-file-mock-candidate", " ".join(sources))
+        self.assertNotIn("drive-renamed-profile", " ".join(sources))
+        self.assertNotIn("drive-status-marked-profile", " ".join(sources))
         self.assertEqual(
             sources,
             ["Правила карьерного модуля (mock)", "[Подтверждённый профиль](https://drive.google.com/file/d/profile/view)"],
@@ -264,6 +496,7 @@ class CareerRagContextTests(unittest.TestCase):
         }
         store = Mock()
         store.list_conversation_context.return_value = []
+        store.list_memory_source_preferences.return_value = {}
 
         with (
             patch("app.load_project_context", return_value="Trusted local project rules"),

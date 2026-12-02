@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#21191f" />
+    <meta name="description" content="Небольшая мастерская для рисунков и пиксельных контуров." />
+    <title>Angel Paint · Entropy</title>
+    <link rel="icon" type="image/png" href="/angel-paint/drawings/happy-daisy.png" />
+    <style>
+      html, body { margin: 0; min-height: 100%; background: #21191f; }
+      #root { min-height: 100vh; min-height: 100svh; }
+      .angel-boot { min-height: 100vh; min-height: 100svh; display: grid; place-content: center; justify-items: center; gap: 10px; color: #fff8fb; font-family: system-ui, sans-serif; text-align: center; }
+      .angel-boot-mark { width: 48px; height: 48px; display: grid; place-items: center; border: 1px solid rgba(239, 142, 174, .42); border-radius: 16px; color: #ef8eae; font-size: 25px; }
+      .angel-boot-title { margin: 2px 0 0; font: 500 23px Georgia, serif; }
+      .angel-boot-caption { margin: 0; color: #c6adb8; font-size: 11px; letter-spacing: .04em; }
+    </style>
+  </head>
+  <body>
+    <div id="root">
+      <main class="angel-boot" role="status" aria-live="polite">
+        <span class="angel-boot-mark" aria-hidden="true">♥</span>
+        <h1 class="angel-boot-title">Angel Paint</h1>
+        <p class="angel-boot-caption">Открываем мастерскую…</p>
+      </main>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

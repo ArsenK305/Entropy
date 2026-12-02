@@ -1,0 +1,142 @@
+.career-next-action {
+  margin-top: 18px;
+  padding: 12px;
+  border: 1px solid #302c43;
+  border-radius: 9px;
+  background: linear-gradient(145deg, #171622, #11141b 78%);
+}
+
+.career-next-action > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.career-next-action > header span:first-child {
+  color: #8d84ad;
+  font: 8px var(--mono);
+  letter-spacing: 1px;
+}
+
+.career-next-action h3 {
+  margin: 5px 0 0;
+  color: #e0dfee;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.career-next-action-count {
+  min-width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #46405d;
+  border-radius: 6px;
+  color: #c4b7ff;
+  background: #201e2d;
+  font: 10px var(--mono);
+}
+
+.career-next-action-item {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 10px;
+  margin-top: 11px;
+  padding: 9px;
+  border: 1px solid #2b2a39;
+  border-radius: 7px;
+  background: #101219;
+  text-align: left;
+  cursor: pointer;
+}
+
+.career-next-action-item:hover,
+.career-next-action-item:focus-visible {
+  border-color: #6a5a9b;
+  outline: none;
+}
+
+.career-next-action-item b,
+.career-next-action-item small,
+.career-next-action-item time {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.career-next-action-item b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: #e0dfee;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: normal;
+}
+
+.career-next-action-item small {
+  grid-column: 1 / -1;
+  color: #858b9a;
+  font-size: 8px;
+}
+
+.career-next-action-item time {
+  color: #b4a4ef;
+  font: 8px var(--mono);
+}
+
+.career-next-action-item time.is-overdue,
+.career-next-action-item time.is-due-today {
+  color: #f0ad82;
+}
+
+.career-next-action-item > span:last-child {
+  color: #a995e5;
+  font-size: 11px;
+}
+
+.career-next-action-state {
+  display: grid;
+  gap: 8px;
+  margin: 11px 0 0;
+  color: #9da2af;
+  font-size: 9px;
+  line-height: 1.55;
+}
+
+.career-next-action-state button,
+.career-next-action-link {
+  width: 100%;
+  min-height: 30px;
+  border: 1px solid #302c43;
+  border-radius: 6px;
+  color: #c5b9ee;
+  background: #191725;
+  font-size: 9px;
+  cursor: pointer;
+}
+
+.career-next-action-state button:hover,
+.career-next-action-link:hover {
+  border-color: #6a5a9b;
+  color: #eee8ff;
+}
+
+.career-next-action-summary {
+  margin: 8px 0 0;
+  color: #858b9a;
+  font-size: 8px;
+  line-height: 1.5;
+}
+
+.career-next-action-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 9px;
+  padding: 0 9px;
+}

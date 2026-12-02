@@ -19,8 +19,11 @@ ENV/
 .env.*
 !.env.example
 !.env.docker.example
+!.env.server.example
 .envrc
 /tmp/
+# Temporary test directories left behind if a test process is interrupted.
+/tmp????????/
 
 # Local application state and user data
 /data/
@@ -36,7 +39,9 @@ Thumbs.db
 /build/
 /dist/
 /frontend/dist/
+/frontend/public/angel-paint/app/
 /frontend/node_modules/
+**/node_modules/
 /entropy_app/static/dist/
 /frontend/.vite/
 *.tsbuildinfo
@@ -44,3 +49,6 @@ Thumbs.db
 
 # Editor-generated temporary file
 tempCodeRunnerFile.py
+
+# Local social drafts and generated post assets
+/docs/social/

@@ -296,6 +296,23 @@
 .memory-confirm-actions button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 .memory-source-toggle:disabled { border-color: #292d36; background: #14171d; color: #656c78; cursor: not-allowed; }
 
+.memory-source-edit {
+  align-self: center;
+  flex: none;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid #344850;
+  border-radius: 6px;
+  background: #111b20;
+  color: #9dd8df;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.memory-source-edit:hover:not(:disabled) { border-color: #4f98a3; background: #16262b; color: #e8fdff; }
+.memory-source-edit:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.memory-source-edit:disabled { opacity: .55; cursor: not-allowed; }
+
 .memory-confirm-dialog {
   width: min(490px, calc(100vw - 30px));
   padding: 24px;
@@ -306,11 +323,41 @@
   box-shadow: 0 24px 80px #000a;
 }
 
+.memory-editor-dialog {
+  width: min(720px, calc(100vw - 28px));
+  max-height: calc(100dvh - 28px);
+  overflow: auto;
+  padding: 24px;
+  border: 1px solid #454052;
+  border-radius: 12px;
+  background: #14151d;
+  color: #e7e7ef;
+  box-shadow: 0 24px 80px #000a;
+}
+
 .memory-confirm-dialog::backdrop { background: #05060bc9; backdrop-filter: blur(3px); }
+.memory-editor-dialog::backdrop { background: #05060bc9; backdrop-filter: blur(3px); }
 .memory-confirm-kicker { color: #e5ae63; font: 9px var(--mono); letter-spacing: .9px; }
 .memory-confirm-dialog h2 { margin: 9px 0 10px; font-size: 18px; line-height: 1.35; }
 .memory-confirm-dialog p { margin: 0; color: #a9adbb; font-size: 12px; line-height: 1.7; }
 .memory-confirm-dialog code { color: #e0d7ff; overflow-wrap: anywhere; }
+.memory-editor-dialog h2 { margin: 9px 0 10px; font-size: 18px; line-height: 1.35; }
+.memory-editor-dialog > p { margin: 0; color: #a9adbb; font-size: 12px; line-height: 1.7; }
+.memory-editor-dialog code { color: #e0d7ff; overflow-wrap: anywhere; }
+.career-profile-guidance { margin-top: 14px; padding: 11px 13px; border: 1px solid #34444b; border-radius: 8px; background: #101a20; }
+.career-profile-guidance summary { color: #a9dedb; font-size: 10px; font-weight: 650; cursor: pointer; }
+.career-profile-guidance ul { display: grid; gap: 5px; margin: 10px 0 8px; padding-left: 18px; color: #b9c0cc; font-size: 10px; line-height: 1.55; }
+.career-profile-guidance p { margin: 0; color: #879e9f; font-size: 9px; line-height: 1.55; }
+.career-profile-guidance summary:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
+.memory-editor-label { display: block; margin: 19px 0 7px; color: #d8dbe5; font-size: 11px; font-weight: 600; }
+.memory-editor-textarea { width: 100%; min-height: min(48vh, 390px); resize: vertical; padding: 12px; border: 1px solid #333847; border-radius: 8px; background: #0b0e14; color: #d8dbe5; font: 12px/1.65 var(--mono); }
+.memory-editor-textarea:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.memory-editor-textarea:disabled { opacity: .65; }
+.memory-editor-size { margin-top: 6px; color: #82899a; font: 9px var(--mono); text-align: right; }
+.memory-editor-size.over-limit { color: #f0a1a8; }
+.memory-editor-discard { margin-top: 16px; padding: 12px; border: 1px solid #624b35; border-radius: 8px; background: #241d17; }
+.memory-editor-discard > p { margin: 0; color: #e9d2b3; font-size: 12px; }
+.memory-editor-discard .memory-confirm-actions { margin-top: 12px; }
 .memory-dialog-error { margin-top: 12px !important; color: #f0a1a8 !important; }
 .memory-confirm-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
 .memory-confirm-actions button { min-height: 36px; padding: 0 12px; border: 1px solid #383b48; border-radius: 6px; background: #1b1d27; color: #c5c8d3; font-size: 11px; cursor: pointer; }
@@ -351,7 +398,9 @@
 
 .memory-feedback { display: grid; gap: 8px; padding: 18px; border: 1px solid #292e39; border-radius: 8px; color: #9ca3b1; font-size: 11px; }
 .memory-feedback.error { border-color: #623941; color: #e0a0a6; }
+.memory-feedback.success { border-color: #294638; color: #98d6b1; }
 .memory-feedback button { justify-self: start; padding: 7px 10px; border: 1px solid #444052; border-radius: 6px; background: #191722; cursor: pointer; }
+.memory-feedback.success button { border-color: #3e6a51; color: #b3e5c7; }
 
 @media (max-width: 1050px) {
   .app-shell.memory-open { grid-template-columns: 215px minmax(0, 1fr); }
@@ -394,7 +443,10 @@
   .memory-source-meta { font-size: 8px; }
   .memory-source-content pre { max-height: 270px; padding: 9px; font-size: 9px; }
   .memory-source-toggle { min-width: 0; min-height: 31px; margin: 0 0 4px 35px; padding: 0 9px; }
+  .memory-source-edit { min-height: 31px; margin: 0 0 4px 35px; padding: 0 9px; }
   .memory-confirm-dialog { padding: 19px; }
+  .memory-editor-dialog { max-height: calc(100dvh - 20px); padding: 18px; }
+  .memory-editor-textarea { min-height: min(50vh, 340px); font-size: 11px; }
   .memory-confirm-actions { justify-content: stretch; }
   .memory-confirm-actions button { flex: 1; }
   .memory-dynamic-grid { grid-template-columns: 1fr; }

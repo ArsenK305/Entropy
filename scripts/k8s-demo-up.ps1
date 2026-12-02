@@ -8,20 +8,70 @@ $projectRoot = Split-Path -Parent $PSScriptRoot
 $manifestRoot = Join-Path $projectRoot 'k8s\demo'
 Set-Location $projectRoot
 
+function Invoke-NativeCapture {
+  param(
+    [Parameter(Mandatory = $true)][string]$Command,
+    [Parameter(Mandatory = $true)][string[]]$Arguments,
+    [switch]$CaptureErrors
+  )
+
+  $previousErrorActionPreference = $ErrorActionPreference
+  try {
+    $ErrorActionPreference = 'Continue'
+    if ($CaptureErrors) {
+      $output = @(& $Command @Arguments 2>&1)
+    } else {
+      $output = @(& $Command @Arguments 2>$null)
+    }
+    $exitCode = $LASTEXITCODE
+  } finally {
+    $ErrorActionPreference = $previousErrorActionPreference
+  }
+
+  return [pscustomobject]@{ Output = @($output); ExitCode = $exitCode }
+}
+
 foreach ($tool in @('docker', 'kubectl')) {
   if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
     throw "'$tool' is not installed or is not available on PATH. Install/start Docker Desktop first."
   }
 }
 
-$context = (& kubectl config current-context 2>$null).Trim()
-if ($LASTEXITCODE -ne 0 -or $context -ne 'docker-desktop') {
+$contextResult = Invoke-NativeCapture -Command 'kubectl' -Arguments @('config', 'current-context')
+$contextOutput = $contextResult.Output
+$contextExitCode = $contextResult.ExitCode
+$context = (@($contextOutput) -join [Environment]::NewLine).Trim()
+if ($contextExitCode -ne 0 -or $context -ne 'docker-desktop') {
   throw "Kubernetes context is '$context'. In Docker Desktop, create/enable its local Kubernetes cluster, then retry when kubectl context is 'docker-desktop'."
 }
 
-$containerOs = (& docker info --format '{{.OSType}}' 2>$null).Trim()
-if ($LASTEXITCODE -ne 0 -or $containerOs -ne 'linux') {
+$dockerInfoResult = Invoke-NativeCapture -Command 'docker' -Arguments @('info', '--format', '{{.OSType}}')
+$containerOsOutput = $dockerInfoResult.Output
+$dockerInfoExitCode = $dockerInfoResult.ExitCode
+$containerOs = (@($containerOsOutput) -join [Environment]::NewLine).Trim()
+if ($dockerInfoExitCode -ne 0 -or $containerOs -ne 'linux') {
   throw 'Docker Desktop must be running in Linux container mode.'
+}
+
+$clusterResult = Invoke-NativeCapture -Command 'kubectl' -Arguments @('get', 'nodes', '--no-headers')
+$clusterOutput = $clusterResult.Output
+$clusterExitCode = $clusterResult.ExitCode
+if ($clusterExitCode -ne 0) {
+  throw "Could not reach the Kubernetes API through context 'docker-desktop'. Start Docker Desktop Kubernetes, wait for it to become ready, then retry."
+}
+if (-not @($clusterOutput | Where-Object { $_ -match '\sReady\s' }).Count) {
+  throw "Kubernetes API responded, but no node is Ready in context 'docker-desktop'. Wait for Docker Desktop Kubernetes to become ready, then retry."
+}
+
+$manifestResult = Invoke-NativeCapture -Command 'kubectl' -Arguments @('kustomize', $manifestRoot) -CaptureErrors
+$manifestOutput = $manifestResult.Output
+$manifestExitCode = $manifestResult.ExitCode
+if ($manifestExitCode -ne 0 -or -not $manifestOutput.Count) {
+  $manifestDetails = (@($manifestOutput | Select-Object -Last 8) -join [Environment]::NewLine).Trim()
+  if (-not $manifestDetails) {
+    $manifestDetails = 'kubectl returned no rendered resources.'
+  }
+  throw "Could not render the Kubernetes demo manifests before deployment: $manifestDetails"
 }
 
 if ($LocalPort -lt 1 -or $LocalPort -gt 65535) {
@@ -41,9 +91,16 @@ function Invoke-CheckedNative {
     [Parameter(Mandatory = $true)][string[]]$Arguments
   )
 
-  & $Command @Arguments
-  if ($LASTEXITCODE -ne 0) {
-    throw "$Command failed with exit code $LASTEXITCODE."
+  $previousErrorActionPreference = $ErrorActionPreference
+  try {
+    $ErrorActionPreference = 'Continue'
+    & $Command @Arguments
+    $exitCode = $LASTEXITCODE
+  } finally {
+    $ErrorActionPreference = $previousErrorActionPreference
+  }
+  if ($exitCode -ne 0) {
+    throw "$Command failed with exit code $exitCode."
   }
 }
 
@@ -52,10 +109,11 @@ Invoke-CheckedNative -Command 'docker' -Arguments @('build', '-f', 'Dockerfile.f
 
 Invoke-CheckedNative -Command 'kubectl' -Arguments @('apply', '-f', (Join-Path $manifestRoot '00-namespace.yaml'))
 
-& kubectl get secret entropy-demo-db --namespace entropy-demo *> $null
-if ($LASTEXITCODE -ne 0) {
-  $existingClaim = & kubectl get pvc postgres-data-postgres-0 --namespace entropy-demo --ignore-not-found --output=name 2>$null
-  if ($LASTEXITCODE -ne 0) {
+$secretResult = Invoke-NativeCapture -Command 'kubectl' -Arguments @('get', 'secret', 'entropy-demo-db', '--namespace', 'entropy-demo')
+if ($secretResult.ExitCode -ne 0) {
+  $claimResult = Invoke-NativeCapture -Command 'kubectl' -Arguments @('get', 'pvc', 'postgres-data-postgres-0', '--namespace', 'entropy-demo', '--ignore-not-found', '--output=name')
+  $existingClaim = $claimResult.Output
+  if ($claimResult.ExitCode -ne 0) {
     throw 'Could not verify the demo PostgreSQL volume state. No database Secret was created.'
   }
   if ($existingClaim) {
@@ -83,8 +141,15 @@ if ($LASTEXITCODE -ne 0) {
       password = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($password))
     }
   } | ConvertTo-Json -Depth 5 -Compress
-  $secretJson | & kubectl apply --filename -
-  if ($LASTEXITCODE -ne 0) {
+  $previousErrorActionPreference = $ErrorActionPreference
+  try {
+    $ErrorActionPreference = 'Continue'
+    $secretJson | & kubectl apply --filename -
+    $secretApplyExitCode = $LASTEXITCODE
+  } finally {
+    $ErrorActionPreference = $previousErrorActionPreference
+  }
+  if ($secretApplyExitCode -ne 0) {
     throw 'Could not create the local demo database Secret.'
   }
   $secretJson = $null
@@ -98,7 +163,18 @@ Invoke-CheckedNative -Command 'kubectl' -Arguments @('rollout', 'status', 'state
 
 Invoke-CheckedNative -Command 'kubectl' -Arguments @('delete', 'job', 'entropy-migrate', '--namespace', 'entropy-demo', '--ignore-not-found=true')
 Invoke-CheckedNative -Command 'kubectl' -Arguments @('apply', '-f', (Join-Path $manifestRoot '30-migration-job.yaml'))
-Invoke-CheckedNative -Command 'kubectl' -Arguments @('wait', '--for=condition=complete', 'job/entropy-migrate', '--namespace', 'entropy-demo', '--timeout=240s')
+try {
+  Invoke-CheckedNative -Command 'kubectl' -Arguments @('wait', '--for=condition=complete', 'job/entropy-migrate', '--namespace', 'entropy-demo', '--timeout=240s')
+} catch {
+  $waitError = $_
+  Write-Warning 'The migration Job did not complete. Recent logs follow to help diagnose the failure:'
+  $logsResult = Invoke-NativeCapture -Command 'kubectl' -Arguments @('logs', 'job/entropy-migrate', '--namespace', 'entropy-demo', '--all-containers=true', '--tail=100') -CaptureErrors
+  $logsResult.Output | ForEach-Object { Write-Host $_ }
+  if ($logsResult.ExitCode -ne 0) {
+    Write-Warning 'Migration logs are not available yet; inspect the Job and its Pods with kubectl.'
+  }
+  throw $waitError
+}
 
 Invoke-CheckedNative -Command 'kubectl' -Arguments @('apply', '-f', (Join-Path $manifestRoot '40-backend.yaml'))
 Invoke-CheckedNative -Command 'kubectl' -Arguments @('apply', '-f', (Join-Path $manifestRoot '50-frontend.yaml'))
@@ -115,5 +191,11 @@ if ($SkipPortForward) {
 
 Write-Host "Opening http://127.0.0.1:$LocalPort - press Ctrl+C to stop port-forwarding; the Kubernetes workloads will keep running."
 $portForwardSpec = '{0}:80' -f $LocalPort
-& kubectl port-forward --namespace entropy-demo svc/entropy-frontend $portForwardSpec
+$previousErrorActionPreference = $ErrorActionPreference
+try {
+  $ErrorActionPreference = 'Continue'
+  & kubectl port-forward --namespace entropy-demo svc/entropy-frontend $portForwardSpec
+} finally {
+  $ErrorActionPreference = $previousErrorActionPreference
+}
 

@@ -5,7 +5,9 @@ without claiming that a language model or coding tool performed the work.
 """
 
 
-MIN_OUTPUT_TOKEN_LIMIT = 300
+SUPPORTED_REASONING_EFFORTS = frozenset({
+    "none", "minimal", "low", "medium", "high", "xhigh", "max",
+})
 
 
 class DemoAgentProvider:
@@ -105,8 +107,8 @@ class DemoAgentProvider:
         return {
             "verdict": "demo_review",
             "summary": (
-                "Синтетическая проверка: ответ Veltrics является предложением; "
-                "файлы проекта не читались и не менялись."
+                "Синтетическая проверка: модель не вызывалась, исходный код не открывался, "
+                "файлы проекта не изменялись."
             ),
             "findings": [
                 {
@@ -123,11 +125,13 @@ def build_agent_provider():
     import os
 
     mode = os.environ.get("ENTROPY_MODE", "demo").strip().lower()
+    if mode not in {"demo", "live"}:
+        raise RuntimeError("ENTROPY_MODE must be either 'demo' or 'live'.")
     api_key = os.environ.get("OPENAI_API_KEY", "").strip()
     entropy_output_tokens = _configured_output_limit("ENTROPY_MAX_OUTPUT_TOKENS", 1_200)
     veltrics_output_tokens = _configured_output_limit("VELTRICS_MAX_OUTPUT_TOKENS", 800)
     psyche_output_tokens = _configured_output_limit("PSYCHE_MAX_OUTPUT_TOKENS", 600)
-    if mode != "live":
+    if mode == "demo":
         return DemoAgentProvider(entropy_output_tokens, veltrics_output_tokens, psyche_output_tokens)
     if not api_key or api_key.casefold() == "disabled":
         raise RuntimeError(
@@ -138,15 +142,27 @@ def build_agent_provider():
     from entropy_app.openai_provider import OpenAIResponsesProvider
 
     entropy_model = os.environ.get("ENTROPY_MODEL", "gpt-6.1-sol").strip()
+    reasoning_effort = _configured_reasoning_effort("ENTROPY_REASONING_EFFORT", "low")
     return OpenAIResponsesProvider(
         api_key=api_key,
         model=entropy_model,
         veltrics_model=os.environ.get("VELTRICS_MODEL", entropy_model).strip(),
-        reasoning_effort=os.environ.get("ENTROPY_REASONING_EFFORT", "low").strip(),
+        reasoning_effort=reasoning_effort,
         entropy_output_tokens=entropy_output_tokens,
         veltrics_output_tokens=veltrics_output_tokens,
         psyche_output_tokens=psyche_output_tokens,
     )
+
+
+def _configured_reasoning_effort(name: str, default: str) -> str:
+    """Normalize a known Responses API effort; model-specific support stays with the API."""
+    import os
+
+    value = os.environ.get(name, default).strip().lower()
+    if value not in SUPPORTED_REASONING_EFFORTS:
+        choices = ", ".join(sorted(SUPPORTED_REASONING_EFFORTS))
+        raise RuntimeError(f"{name} must be one of: {choices}.")
+    return value
 
 
 def _configured_output_limit(name: str, default: int) -> int:

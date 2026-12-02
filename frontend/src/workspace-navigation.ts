@@ -30,12 +30,19 @@ export function routeFromHash(hash: string): WorkspaceRoute {
   return routes.has(value) ? value : "chat";
 }
 
+export function isCareerRootLanding(pathname: string, hash: string): boolean {
+  return pathname === "/" && hash === "";
+}
+
 export function hashForRoute(route: WorkspaceRoute): string {
   return `#${route}`;
 }
 
-export function shouldLoadConversationTranscript(route: WorkspaceRoute): boolean {
-  return route === "chat" || route === "career";
+export function shouldLoadConversationTranscript(
+  route: WorkspaceRoute,
+  conversationIsPending = false,
+): boolean {
+  return !conversationIsPending && (route === "chat" || route === "career");
 }
 
 export function shouldPushWorkspaceHistory(
@@ -125,8 +132,9 @@ export function restoreWorkspaceHistoryState(
   value: unknown,
   hash: string,
   fallback: WorkspaceHistoryFallback,
+  pathname = "",
 ): WorkspaceHistoryState {
-  const route = routeFromHash(hash);
+  const route = isCareerRootLanding(pathname, hash) ? "career" : routeFromHash(hash);
   if (isWorkspaceHistoryState(value) && value.route === route) return value;
 
   const workspace: WorkspaceArea = route === "career" || route === "applications"

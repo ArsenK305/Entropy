@@ -143,6 +143,11 @@
 .run-result{border-top-color:#3a3551}
 .run-result p{color:#d0d0dc}
 .run-result .run-result-disclosure{margin:0 0 9px;color:#878fa0;font-size:9px;line-height:1.5}
+.run-result-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:10px}
+.run-result-copy{padding:6px 9px;border:1px solid #343b4e;border-radius:6px;background:#171b27;color:#bdb3ed;font-size:9px;cursor:pointer}
+.run-result-copy:hover{border-color:#655a8c;background:#1d2030;color:#eeeaff}
+.run-result-copy:focus-visible{outline:2px solid #a998f2;outline-offset:2px}
+.run-result-copy-status{color:#9bcfb6;font-size:9px;line-height:1.5}
 .run-review{border-top-color:#344159}
 .run-review h3{color:#aebfe0}
 .run-review ul{display:grid;gap:8px;margin:10px 0 0;padding-left:17px}
@@ -213,4 +218,68 @@
   .tasks-selected-header p{font-size:10px}
   .tasks-selected-actions button{font-size:10px}
   .run-review-callout li>div{font-size:10px}
+}
+
+@media (max-width: 950px) and (min-width: 701px) {
+  .tasks-page {
+    padding: 14px 11px;
+    overflow: auto;
+  }
+
+  .tasks-page-header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+    padding-bottom: 12px;
+  }
+
+  .tasks-page-header > div:first-child { width: 100%; min-width: 0; }
+
+  .tasks-page-actions {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .tasks-page-actions button {
+    min-width: 0;
+    padding: 7px 5px;
+    font-size: 8px;
+    line-height: 1.35;
+    white-space: normal;
+  }
+
+  .tasks-layout {
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    flex: none;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(200px, 32dvh) minmax(360px, 1fr);
+    gap: 10px;
+    padding-top: 10px;
+  }
+
+  .tasks-list-pane,
+  .tasks-detail-pane {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .tasks-selected-header { display: block; }
+  .tasks-selected-header > div:first-child { min-width: 0; }
+
+  .tasks-selected-actions {
+    width: 100%;
+    flex-wrap: wrap;
+    margin-top: 11px;
+  }
+
+  .tasks-selected-actions button {
+    flex: 1 1 120px;
+    min-width: 0;
+    white-space: normal;
+    line-height: 1.4;
+  }
 }

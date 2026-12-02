@@ -1,26 +1,20 @@
-import os
-import tempfile
 import unittest
-from pathlib import Path
 from unittest.mock import patch
 
-from alembic import command
-from alembic.config import Config
 from sqlalchemy import text
 
 from entropy_app.database import create_database_engine
 from entropy_app.n8n_outbox import N8nOutboxWorker, is_retryable
 from entropy_app.store import Store
+from tests.database_support import copy_migrated_database, temporary_test_directory
 
 
 class N8nOutboxTests(unittest.TestCase):
     def setUp(self):
-        self.temp_dir = tempfile.TemporaryDirectory(dir=Path.cwd())
+        self.temp_dir = temporary_test_directory("n8n-outbox-")
         self.addCleanup(self.temp_dir.cleanup)
-        database_url = f"sqlite:///{(Path(self.temp_dir.name) / 'outbox.db').as_posix()}"
-        config = Config("alembic.ini")
-        with patch.dict(os.environ, {"ENTROPY_DATABASE_URL": database_url}):
-            command.upgrade(config, "head")
+        database_path = copy_migrated_database(self.temp_dir.name, "outbox.db")
+        database_url = f"sqlite:///{database_path.as_posix()}"
         self.engine = create_database_engine(database_url)
         self.addCleanup(self.engine.dispose)
         self.store = Store(self.engine)
@@ -151,7 +145,7 @@ class N8nOutboxTests(unittest.TestCase):
         for status in (408, 425, 429, 500, 503):
             with self.subTest(status=status):
                 self.assertTrue(is_retryable(status))
-        for status in (400, 401, 403, 404):
+        for status in (300, 301, 302, 307, 308, 400, 401, 403, 404):
             with self.subTest(status=status):
                 self.assertFalse(is_retryable(status))
 

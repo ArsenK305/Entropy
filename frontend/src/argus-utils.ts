@@ -6,7 +6,7 @@ export type EventGroup = {
   events: ObservabilityEvent[];
 };
 
-const agentSources = new Set(["entropy", "psyche", "ophira", "veltrics"]);
+const agentSources = new Set(["entropy", "psyche", "ophira", "veltrics", "workspace_agent"]);
 const orderDispatchEvents = new Set([
   "workflow.dispatch_queued",
   "workflow.dispatch_retry",
@@ -31,7 +31,15 @@ export function isSameLocalCalendarDay(value: string, reference: Date): boolean 
     && date.getDate() === reference.getDate();
 }
 
-/** Match the backend summary: an agent branch is active only while its latest record is active. */
+/** Orders belong to the day their `order.created` record was written, not later workflow updates. */
+export function groupHasOrderCreatedOnDay(group: EventGroup, reference: Date): boolean {
+  return group.events.some((event) =>
+    event.event_type === "order.created"
+    && isSameLocalCalendarDay(event.created_at, reference),
+  );
+}
+
+/** Match the backend summary: an agent branch is unresolved while its latest record says it is running. */
 export function activeAgentEventIds(events: ObservabilityEvent[]): Set<number> {
   const latestByBranch = new Map<string, ObservabilityEvent>();
   for (const event of events) {
@@ -49,6 +57,18 @@ export function activeAgentEventIds(events: ObservabilityEvent[]): Set<number> {
   );
 }
 
+/** Include backend-reported status rows when they predate the recent journal page. */
+export function includeObservabilityStatusEvents(
+  recentEvents: ObservabilityEvent[],
+  statusEvents: ObservabilityEvent[],
+): ObservabilityEvent[] {
+  const byId = new Map(recentEvents.map((event) => [event.id, event]));
+  for (const event of statusEvents) {
+    if (!byId.has(event.id)) byId.set(event.id, event);
+  }
+  return [...byId.values()];
+}
+
 /** Group lifecycle records for one correlated operation while keeping each event visible. */
 export function groupObservabilityEvents(events: ObservabilityEvent[]): EventGroup[] {
   const groups = new Map<string, EventGroup>();
@@ -61,4 +81,15 @@ export function groupObservabilityEvents(events: ObservabilityEvent[]): EventGro
   return [...groups.values()].sort((left, right) =>
     new Date(right.events[0].created_at).getTime() - new Date(left.events[0].created_at).getTime(),
   );
+}
+
+/** Keep the latest order trace available even when its events age out of the recent journal page. */
+export function latestOrderEventGroup(
+  recentEvents: ObservabilityEvent[],
+  latestOrderEvents: ObservabilityEvent[] = [],
+): EventGroup | null {
+  const traceEvents = latestOrderEvents.length ? latestOrderEvents : recentEvents;
+  return groupObservabilityEvents(traceEvents).find((group) =>
+    group.events.some((event) => event.event_type === "order.created"),
+  ) ?? null;
 }

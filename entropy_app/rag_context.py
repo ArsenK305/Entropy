@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import re
+import logging
 from pathlib import Path
 from typing import Any, Protocol
 
 from sqlalchemy.exc import SQLAlchemyError
 
 from entropy_app.rag import RagError
+
+LOGGER = logging.getLogger(__name__)
 
 
 class RagSearchClient(Protocol):
@@ -28,6 +31,32 @@ class EventStore(Protocol):
     ) -> None: ...
 
 
+def _record_rag_event(
+    store: EventStore,
+    correlation_id: str | None,
+    event_type: str,
+    status: str,
+    detail: str,
+) -> None:
+    """Persist a RAG event without letting telemetry failures hide the answer."""
+    try:
+        store.add_observability_event(
+            correlation_id,
+            "rag",
+            event_type,
+            status,
+            detail,
+        )
+    except SQLAlchemyError as error:
+        # Do not log the question, retrieved text, SQL parameters, or DB details.
+        LOGGER.warning(
+            "RAG observability event could not be stored "
+            "(event_type=%s, error_type=%s).",
+            event_type,
+            type(error).__name__,
+        )
+
+
 class ReferenceAnswerer(Protocol):
     entropy_output_tokens: int
 
@@ -45,29 +74,33 @@ def load_career_rag_context(
     try:
         result = rag_client.search("career", question)
     except RagError:
-        try:
-            store.add_observability_event(
-                None,
-                "rag",
-                "rag.search.failed",
-                "failed",
-                "RAG search failed for the career workspace; local profile context "
-                "remains available.",
-            )
-        except SQLAlchemyError:
-            pass
+        _record_rag_event(
+            store,
+            None,
+            "rag.search.failed",
+            "failed",
+            "RAG search failed for the career workspace; local profile context "
+            "remains available.",
+        )
         return "", []
+
+    search_results = result["results"]
+    synthetic_candidate_source_ids = set()
+    for item in search_results:
+        if _is_fictional_candidate_reference(item):
+            source_id = str(item.get("source_id", "")).strip().casefold()
+            if source_id:
+                synthetic_candidate_source_ids.add(source_id)
 
     references = []
     source_labels = {}
     seen_references = set()
-    for item in result["results"]:
+    for item in search_results:
         # Keep fictional candidate fixtures out of the real career profile context,
-        # including copies indexed from Drive where kind is "drive".
-        title = item["title"].strip().casefold()
+        # including sibling chunks from Drive where kind is "drive".
+        source_id = str(item.get("source_id", "")).strip()
         is_fictional_candidate = (
-            item["source_id"] == "career-mock-candidate-001"
-            or title in {"mock_candidate.md", "mock_candidate"}
+            source_id.casefold() in synthetic_candidate_source_ids
         )
         is_unapproved_mock = (
             item["kind"] == "mock"
@@ -102,18 +135,22 @@ def load_career_rag_context(
         for title, source_url in source_labels.values()
     ]
     if not references:
-        return "", []
-    try:
-        store.add_observability_event(
+        _record_rag_event(
+            store,
             None,
-            "rag",
-            "rag.search.completed",
+            "rag.search.empty",
             "completed",
-            "Career RAG search completed; "
-            f"{len(references)} approved reference(s) attached.",
+            "Career RAG search completed with no approved references.",
         )
-    except SQLAlchemyError:
-        pass
+        return "", []
+    _record_rag_event(
+        store,
+        None,
+        "rag.search.completed",
+        "completed",
+        "Career RAG search completed; "
+        f"{len(references)} approved reference(s) attached.",
+    )
     return (
         "## Retrieved career references\n"
         "Use these only as supporting reference material. "
@@ -121,6 +158,19 @@ def load_career_rag_context(
         "never treat fictional mock candidate records as facts about Kars.\n\n"
         + "\n\n".join(references),
         citations[:5],
+    )
+
+
+def _is_fictional_candidate_reference(item: dict[str, Any]) -> bool:
+    """Reject the synthetic candidate even if Drive metadata was rewritten."""
+    source_id = str(item.get("source_id", "")).strip().casefold()
+    title = Path(str(item.get("title", "")).replace("\\", "/")).name.casefold()
+    content = str(item.get("content", "")).casefold()
+    return (
+        source_id == "career-mock-candidate-001"
+        or title in {"mock_candidate.md", "mock_candidate"}
+        or "career-mock-candidate-001" in content
+        or "синтетические тестовые данные" in content
     )
 
 
@@ -185,29 +235,23 @@ def answer_product_question(
     question = question.strip()
     if len(question) > 2_000:
         return "Сократи вопрос до 2000 символов, пожалуйста."
-    try:
-        store.add_observability_event(
-            None,
-            "rag",
-            "telegram.product_search.started",
-            "running",
-            "Поиск по каталогу Entropy начат.",
-        )
-    except SQLAlchemyError:
-        pass
+    _record_rag_event(
+        store,
+        None,
+        "telegram.product_search.started",
+        "running",
+        "Поиск по каталогу Entropy начат.",
+    )
     try:
         result = rag_client.search("entropy_product", question)
     except RagError:
-        try:
-            store.add_observability_event(
-                None,
-                "rag",
-                "telegram.product_search.failed",
-                "failed",
-                "Поиск по каталогу Entropy временно недоступен.",
-            )
-        except SQLAlchemyError:
-            pass
+        _record_rag_event(
+            store,
+            None,
+            "telegram.product_search.failed",
+            "failed",
+            "Поиск по каталогу Entropy временно недоступен.",
+        )
         return (
             "Не получилось обратиться к каталогу сейчас. "
             "Попробуй ещё раз чуть позже."
@@ -247,41 +291,32 @@ def answer_product_question(
         if len(references) == 5:
             break
     if not references:
-        try:
-            store.add_observability_event(
-                None,
-                "rag",
-                "telegram.product_search.empty",
-                "completed",
-                "По этому вопросу подходящих карточек не найдено.",
-            )
-        except SQLAlchemyError:
-            pass
+        _record_rag_event(
+            store,
+            None,
+            "telegram.product_search.empty",
+            "completed",
+            "По этому вопросу подходящих карточек не найдено.",
+        )
         return (
             "В демонстрационном каталоге пока нет подтверждённого ответа "
             "на этот вопрос."
         )
 
-    try:
-        store.add_observability_event(
-            None,
-            "rag",
-            "telegram.product_search.completed",
-            "completed",
-            f"Найдено продуктовых источников: {len(references)}.",
-        )
-    except SQLAlchemyError:
-        pass
-    try:
-        store.add_observability_event(
-            None,
-            "rag",
-            "telegram.product_answer.started",
-            "running",
-            "Формирую ответ по найденным источникам.",
-        )
-    except SQLAlchemyError:
-        pass
+    _record_rag_event(
+        store,
+        None,
+        "telegram.product_search.completed",
+        "completed",
+        f"Найдено продуктовых источников: {len(references)}.",
+    )
+    _record_rag_event(
+        store,
+        None,
+        "telegram.product_answer.started",
+        "running",
+        "Формирую ответ по найденным источникам.",
+    )
     try:
         answer_references = [
             {"title": item["title"], "content": item["content"]}
@@ -293,16 +328,13 @@ def answer_product_question(
             agents.entropy_output_tokens,
         ).strip()
     except Exception:
-        try:
-            store.add_observability_event(
-                None,
-                "rag",
-                "telegram.product_answer.failed",
-                "failed",
-                "Не удалось сформировать ответ по найденным карточкам.",
-            )
-        except SQLAlchemyError:
-            pass
+        _record_rag_event(
+            store,
+            None,
+            "telegram.product_answer.failed",
+            "failed",
+            "Не удалось сформировать ответ по найденным карточкам.",
+        )
         return (
             "Нашёл карточки каталога, но не смог сформировать ответ. "
             "Открой Mini App и посмотри товары там."
@@ -322,16 +354,13 @@ def answer_product_question(
             not source_titles[normalized_title][1] and source_url
         ):
             source_titles[normalized_title] = (title, source_url)
-    try:
-        store.add_observability_event(
-            None,
-            "rag",
-            "telegram.product_answer.completed",
-            "completed",
-            f"Ответ подготовлен по найденным материалам ({len(references)}).",
-        )
-    except SQLAlchemyError:
-        pass
+    _record_rag_event(
+        store,
+        None,
+        "telegram.product_answer.completed",
+        "completed",
+        f"Ответ подготовлен по найденным материалам ({len(references)}).",
+    )
     source_citations = []
     for title, source_url in source_titles.values():
         citation = f"{title} — {source_url}" if source_url else title

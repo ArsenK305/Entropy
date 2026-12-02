@@ -4,6 +4,7 @@ metadata:
   name: entropy-backend
   namespace: entropy-demo
 spec:
+  type: ClusterIP
   selector:
     app: entropy-backend
   ports:
@@ -28,6 +29,7 @@ spec:
       labels:
         app: entropy-backend
     spec:
+      terminationGracePeriodSeconds: 300
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
@@ -35,15 +37,23 @@ spec:
         runAsGroup: 10001
         seccompProfile:
           type: RuntimeDefault
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
       containers:
         - name: backend
           image: entropy/backend:local
           imagePullPolicy: Never
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop:
                 - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
           ports:
             - name: http
               containerPort: 8765

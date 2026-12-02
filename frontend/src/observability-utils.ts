@@ -10,8 +10,9 @@ const eventLabels: Record<string, string> = {
   "workflow.failed": "Ошибка в n8n workflow",
   "workflow.dispatch_failed": "n8n не принял заказ",
   "workflow.not_configured": "n8n не подключён",
-  "rag.search.completed": "Карьерный поиск завершён",
-  "rag.search.failed": "Ошибка карьерного поиска",
+  "rag.search.completed": "RAG-поиск завершён",
+  "rag.search.empty": "Подходящие материалы RAG не найдены",
+  "rag.search.failed": "Ошибка поиска RAG",
   "telegram.product_search.started": "Начат поиск о продукте",
   "telegram.product_search.completed": "Материалы о продукте найдены",
   "telegram.product_search.empty": "Подходящие материалы не найдены",
@@ -22,6 +23,13 @@ const eventLabels: Record<string, string> = {
   "agent.review.started": "Начата проверка PSYCHE",
   "agent.review.completed": "Проверка PSYCHE завершена",
   "agent.review.failed": "Проверка PSYCHE завершилась с ошибкой",
+  "chat.turn.failed": "Entropy не обработала сообщение",
+  "workspace_agent.task.started": "Локальная задача запущена",
+  "workspace_agent.proposal.prepared": "Diff подготовлен к проверке",
+  "workspace_agent.proposal.applied": "Изменение записано на ПК",
+  "workspace_agent.proposal.discarded": "Предложение отменено",
+  "workspace_agent.task.failed": "Локальная задача не завершена",
+  "workspace_agent.task.cancelled": "Локальная задача отменена",
 };
 
 const actorLabels: Record<string, string> = {
@@ -35,6 +43,7 @@ const actorLabels: Record<string, string> = {
   telegram_flow: "Telegram Mini App",
   miniapp_preview: "Mini App preview",
   n8n: "n8n",
+  workspace_agent: "Локальный агент Entropy",
 };
 
 /** Map internal source names to concise labels for people using the workspace. */
@@ -77,13 +86,52 @@ export function observabilityEventDetail(event: ObservabilityEvent): string {
     case "workflow.not_configured":
       return "Заказ сохранён, но адрес webhook n8n не настроен.";
     case "rag.search.completed": {
-      const count = event.detail.match(/(\d+) approved reference/i)?.[1];
+      const count = event.detail.match(/(\d+) approved reference/i)?.[1]
+        ?? event.detail.match(/найдено источников\s+(\d+)/iu)?.[1];
+      const productScope = /(?:область|scope)\s*(?::|=)?\s*entropy_product/i.test(event.detail);
+      if (productScope) {
+        return count
+          ? `Найдено фрагментов о продукте: ${count}.`
+          : "Поиск завершён в базе знаний о продукте.";
+      }
       return count
         ? `Карьерный поиск нашёл фрагменты профиля: ${count}.`
         : "Поиск завершён в карьерной базе знаний.";
     }
-    case "rag.search.failed":
-      return "Карьерный поиск временно недоступен; локальный профиль остаётся доступен.";
+    case "rag.search.failed": {
+      const productScope = /(?:область|scope)\s*(?::|=)?\s*entropy_product/i.test(event.detail);
+      const searchLabel = productScope ? "Поиск материалов о продукте" : "Карьерный поиск";
+      const statusMatch = event.detail.match(/n8n вернул HTTP\s+(\d{3})/i);
+      const status = statusMatch ? Number(statusMatch[1]) : null;
+      if (status !== null && status >= 100 && status <= 599) {
+        return `${searchLabel}: n8n вернул HTTP ${status}. Проверь первое упавшее выполнение в Executions.`;
+      }
+      if (/истёк тайм-аут обращения к n8n/i.test(event.detail)) {
+        return `${searchLabel}: истёк тайм-аут запроса к n8n.`;
+      }
+      if (/не удалось подключиться к n8n/i.test(event.detail)) {
+        return `${searchLabel}: не удалось подключиться к n8n.`;
+      }
+      if (/не удалось отправить запрос к n8n/i.test(event.detail)) {
+        return `${searchLabel}: не удалось отправить запрос к n8n.`;
+      }
+      if (/ответ n8n превысил допустимый размер/i.test(event.detail)) {
+        return `${searchLabel}: ответ n8n превысил допустимый размер.`;
+      }
+      if (/n8n вернул некорректный JSON/i.test(event.detail)) {
+        return `${searchLabel}: n8n вернул некорректный JSON.`;
+      }
+      if (/n8n вернул ответ неверного формата/i.test(event.detail)) {
+        return `${searchLabel}: n8n вернул ответ неверного формата.`;
+      }
+      return productScope
+        ? "Поиск материалов о продукте временно недоступен."
+        : "Карьерный поиск временно недоступен; локальный профиль остаётся доступен.";
+    }
+    case "rag.search.empty":
+      return /(?:область|scope)\s*(?::|=)?\s*entropy_product/i.test(event.detail)
+        ? "В базе знаний о продукте не нашлось подходящих материалов."
+        : "В карьерной базе не нашлось одобренных фрагментов; локальный профиль остаётся доступен.";
     case "telegram.product_search.started":
       return "Ищу сведения о составе и возможностях Entropy Box.";
     case "telegram.product_search.completed": {
@@ -106,6 +154,20 @@ export function observabilityEventDetail(event: ObservabilityEvent): string {
       return "Psyche завершила проверку текстового результата.";
     case "agent.review.failed":
       return "Psyche не смогла завершить проверку.";
+    case "chat.turn.failed":
+      return "Entropy не смогла завершить сообщение; проверь диалог и попробуй ещё раз.";
+    case "workspace_agent.task.started":
+      return "Локальный агент готовит изменение на этом ПК.";
+    case "workspace_agent.proposal.prepared":
+      return "Diff готов к проверке; файл ещё не изменён.";
+    case "workspace_agent.proposal.applied":
+      return "Подтверждённый diff записан в файл проекта.";
+    case "workspace_agent.proposal.discarded":
+      return "Предложение отменено; файл не изменён.";
+    case "workspace_agent.task.failed":
+      return "Локальная задача завершилась без применения изменения.";
+    case "workspace_agent.task.cancelled":
+      return "Локальная задача отменена; файл не изменён.";
     default:
       if (event.status === "failed") return "Сервис сообщил об ошибке. Подробности доступны в Argus.";
       if (event.status === "running" || event.status === "started") return "Операция выполняется.";

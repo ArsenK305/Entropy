@@ -4,6 +4,7 @@ metadata:
   name: entropy-frontend
   namespace: entropy-demo
 spec:
+  type: ClusterIP
   selector:
     app: entropy-frontend
   ports:
@@ -33,15 +34,23 @@ spec:
         runAsGroup: 101
         seccompProfile:
           type: RuntimeDefault
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
       containers:
         - name: nginx
           image: entropy/frontend:local
           imagePullPolicy: Never
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop:
                 - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
           ports:
             - name: http
               containerPort: 8080
