@@ -1,7 +1,8 @@
 import { INITIAL_FILE_TITLE } from '@/store/fileModel'
 import { FILE_LIST_STORAGE_KEY, fileBlobKey } from '@/store/fileRecord'
+import { scopedStorageKey } from '../../../../../src/demo-mode'
 
-export const TEMPLATE_PROMPT_KEY = 'paint-board-template-prompt'
+export const TEMPLATE_PROMPT_KEY = scopedStorageKey('paint-board-template-prompt')
 
 const promptStorage = () =>
   typeof localStorage === 'undefined' ? undefined : localStorage

@@ -236,6 +236,7 @@ export function EntropyAuthGate({ children }: { children: ReactNode }) {
       <h1>Нет подключения</h1>
       <p className="entropy-auth-description">{loadError}</p>
       <button className="entropy-auth-submit" type="button" onClick={() => setRetry((value) => value + 1)}>Повторить</button>
+      <a className="entropy-auth-demo" href="/demo/">Посмотреть демо</a>
     </section></main>;
   }
 
@@ -261,6 +262,8 @@ export function EntropyAuthGate({ children }: { children: ReactNode }) {
           {loginError && <p className="entropy-auth-error" role="alert">{loginError}</p>}
           <button className="entropy-auth-submit" type="submit" disabled={busy}>{busy ? "Входим…" : "Войти"}</button>
         </form>
+        <a className="entropy-auth-demo" href="/demo/">Посмотреть демо</a>
+        <p className="entropy-auth-demo-description">Попробуй интерфейс на вымышленных данных без регистрации.</p>
       </section>
     </main>;
   }

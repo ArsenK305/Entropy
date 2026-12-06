@@ -1,5 +1,7 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { appHref, scopedStorageKey, workspacePath } from "./demo-mode";
+import { DemoLayout } from "./demo/DemoLayout";
 import { EntropyAuthGate, useEntropyAuth } from "./auth/AuthGate";
 import { UserManagementDialog } from "./auth/UserManagementDialog";
 import { api, ApiError, type AppSnapshot, type CareerApplication, type ChatMessage, type Conversation, type ConversationHistoryCursor, type ObservabilityEvent, type Role, type Task, type TaskEvent, type Workspace } from "./api";
@@ -43,8 +45,8 @@ const TaskCenter = lazy(() => import("./TaskWorkspace"));
 const MIN_TOKENS = MIN_OUTPUT_TOKENS;
 const GENERAL_KEY = "entropy.conversation.general";
 const CAREER_KEY = "entropy.conversation.career";
-const read = (storage: Storage, key: string) => { try { return storage.getItem(key); } catch { return null; } };
-const write = (storage: Storage, key: string, value: string | null) => { try { value ? storage.setItem(key, value) : storage.removeItem(key); } catch { /* storage is optional */ } };
+const read = (storage: Storage, key: string) => { try { return storage.getItem(scopedStorageKey(key)); } catch { return null; } };
+const write = (storage: Storage, key: string, value: string | null) => { try { value ? storage.setItem(scopedStorageKey(key), value) : storage.removeItem(scopedStorageKey(key)); } catch { /* storage is optional */ } };
 interface ApplicationDraftRequest {
   requestId: string;
   conversationId: string;
@@ -63,14 +65,14 @@ interface HistoryNavigationOptions {
 }
 
 function App() {
-  return <EntropyAuthGate><AppRoutes /></EntropyAuthGate>;
+  return <DemoLayout><EntropyAuthGate><AppRoutes /></EntropyAuthGate></DemoLayout>;
 }
 
 function AppRoutes() {
-  if (window.location.pathname === "/argus") {
+  if (workspacePath(window.location.pathname) === "/argus") {
     return <LazyView><ArgusDashboard /></LazyView>;
   }
-  if (window.location.pathname === "/miniapp") {
+  if (workspacePath(window.location.pathname) === "/miniapp") {
     return <LazyView><TelegramMiniApp /></LazyView>;
   }
   if (window.location.pathname.startsWith("/angel-paint/app")) {
@@ -111,7 +113,7 @@ class LazyViewBoundary extends Component<{ children: ReactNode }, { failed: bool
 
 function WorkspaceApp() {
   const auth = useEntropyAuth();
-  const rootLanding = isCareerRootLanding(window.location.pathname, window.location.hash);
+  const rootLanding = isCareerRootLanding(workspacePath(window.location.pathname), window.location.hash);
   const careerEntry = rootLanding
     || window.location.hash === "#career"
     || window.location.hash === "#applications";
@@ -221,7 +223,7 @@ function WorkspaceApp() {
       options.rootLanding ?? false,
     );
     const method = options.replace ? "replaceState" : "pushState";
-    const targetUrl = options.url || hashForRoute(route);
+    const targetUrl = options.url ? appHref(options.url) : hashForRoute(route);
     if (!options.replace && !shouldPushWorkspaceHistory(window.location.href, targetUrl, window.history.state, state)) return;
     if (!options.replace) activeViewEpochRef.current += 1;
     window.history[method](state, "", targetUrl);
@@ -979,7 +981,7 @@ function WorkspaceApp() {
 
   return <div className={`app-shell ${workspace === "career" ? "workspace-career" : ""} ${tasksView ? "tasks-open" : ""} ${applicationsView ? "applications-open" : ""} ${memoryView ? "memory-open" : ""} ${tasksView && taskFocusMode ? "tasks-focus" : ""}`} id="app-shell">
     <aside className="sidebar">
-        <a className="brand" href="/" onClick={(event) => { event.preventDefault(); openHome(); }} aria-label="Entropy home"><span className="brand-mark"><span /><span /><span /></span><span>entropy<span className="brand-period">.</span></span></a>
+        <a className="brand" href={appHref("/")} onClick={(event) => { event.preventDefault(); openHome(); }} aria-label="Entropy home"><span className="brand-mark"><span /><span /><span /></span><span>entropy<span className="brand-period">.</span></span></a>
       <button className="new-chat" type="button" onClick={startNew} aria-keyshortcuts="Control+K"><span className="plus">＋</span><span className="new-chat-label">{workspace === "career" ? "Новый разбор" : "Новый диалог"}</span><kbd>Ctrl K</kbd></button>
       <div className="side-label">РАЗДЕЛЫ</div>
       <nav className="main-nav" aria-label="Workspace">
@@ -987,7 +989,7 @@ function WorkspaceApp() {
         <a className={`nav-item ${workspace === "career" && !tasksView && !applicationsView && !memoryView ? "active" : ""}`} href="#career" onClick={(event) => { event.preventDefault(); void switchWorkspace("career"); }}><span className="nav-icon">⌕</span> Поиск работы</a>
         <a className={`nav-item ${applicationsView ? "active" : ""}`} href="#applications" onClick={(event) => { event.preventDefault(); openApplications(); }}><span className="nav-icon">▣</span> Отклики</a>
         <a className={`nav-item ${tasksView ? "active" : ""}`} href="#tasks" onClick={(event) => { event.preventDefault(); openTasksCenter(); }}><span className="nav-icon">▤</span> Задачи Veltrics <span className="nav-count">{tasks.length}</span></a>
-        <a className="nav-item" href="/angel-paint/app/"><span className="nav-icon">♡</span> Angel Paint</a>
+        <a className="nav-item" href={appHref("/angel-paint/app/")}><span className="nav-icon">♡</span> Angel Paint</a>
         <button className={`nav-item memory-nav-item ${memoryView ? "active" : ""}`} type="button" aria-current={memoryView ? "page" : undefined} onClick={openMemory}><span className="nav-icon">⌘</span> Память <span className="soon">локально</span></button>
       </nav>
       <div className="sidebar-history"><div className="history-heading"><span className="side-label">{workspace === "career" ? "НЕДАВНИЕ РАЗБОРЫ" : "ДИАЛОГИ"}</span><span className="history-count">{visibleConversations.length}</span></div>
@@ -1016,7 +1018,7 @@ function WorkspaceApp() {
           }}>{agentProfiles[selectedAgent].action === "chat" ? "Перейти к диалогу →" : "Открыть задачи →"}</button>}
         </>}
       </section>
-    <div className="sidebar-bottom"><div className="mode-card"><span className="mode-indicator" /><div><b>{live ? "Live-режим" : "Локальный демо-режим"}</b><small>{live ? `${snapshot?.model || "OpenAI"} · внешние запросы могут тарифицироваться` : "данные остаются на этом ПК"}</small></div><button className="info" type="button" onClick={() => openHelp("connection")} title="Пояснение о подключении" aria-label="Пояснение о подключении">i</button></div><div className="profile"><div className="profile-avatar">{auth.user ? auth.user.username.slice(0, 1).toUpperCase() : "K"}</div><div className="profile-name">{auth.user?.username ?? "Kars"}<small>{auth.user?.is_admin ? "Администратор" : auth.enabled ? "Пользователь" : "Владелец системы"}</small></div><details className="profile-menu"><summary className="more-button" aria-label="Открыть меню профиля" title="Меню профиля">···</summary><div className="profile-menu-popover"><button type="button" onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); openHelp(); }}>Справка Entropy</button><a href="/argus">События Argus ↗</a><button type="button" onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); void refresh(); }}>Обновить данные</button>{auth.enabled && auth.user?.is_admin && <button type="button" onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); setUserManagementOpen(true); }}>Пользователи и модули</button>}{auth.enabled && <><button type="button" onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); setPasswordChangeOpen(true); }}>Сменить пароль</button><button type="button" onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); void auth.logout().catch(() => window.location.reload()); }}>Выйти из Entropy</button></>}</div></details></div></div>
+    <div className="sidebar-bottom"><div className="mode-card"><span className="mode-indicator" /><div><b>{live ? "Live-режим" : "Локальный демо-режим"}</b><small>{live ? `${snapshot?.model || "OpenAI"} · внешние запросы могут тарифицироваться` : "данные остаются на этом ПК"}</small></div><button className="info" type="button" onClick={() => openHelp("connection")} title="Пояснение о подключении" aria-label="Пояснение о подключении">i</button></div><div className="profile"><div className="profile-avatar">{auth.user ? auth.user.username.slice(0, 1).toUpperCase() : "K"}</div><div className="profile-name">{auth.user?.username ?? "Kars"}<small>{auth.user?.is_admin ? "Администратор" : auth.enabled ? "Пользователь" : "Владелец системы"}</small></div><details className="profile-menu"><summary className="more-button" aria-label="Открыть меню профиля" title="Меню профиля">···</summary><div className="profile-menu-popover"><button type="button" onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); openHelp(); }}>Справка Entropy</button><a href={appHref("/argus")}>События Argus ↗</a><button type="button" onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); void refresh(); }}>Обновить данные</button>{auth.enabled && auth.user?.is_admin && <button type="button" onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); setUserManagementOpen(true); }}>Пользователи и модули</button>}{auth.enabled && <><button type="button" onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); setPasswordChangeOpen(true); }}>Сменить пароль</button><button type="button" onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); void auth.logout().catch(() => window.location.reload()); }}>Выйти из Entropy</button></>}</div></details></div></div>
     </aside>
 
     <dialog className="mobile-history-dialog" ref={historyDialogRef} aria-labelledby="mobile-history-title" onClose={() => setHistoryOpen(false)} onClick={(event) => { if (event.target === event.currentTarget) closeHistory(); }}>
@@ -1067,7 +1069,7 @@ function WorkspaceApp() {
         }}
         onOpenEvent={(event) => {
           if (event.taskId) openTasksCenter(event.taskId);
-          else window.location.assign(event.eventId ? observabilityEventUrl(event.eventId) : "/argus#events");
+          else window.location.assign(event.eventId ? appHref(observabilityEventUrl(event.eventId)) : appHref("/argus#events"));
         }}
         onOpenComposer={openActivityComposer}
         onRefresh={() => void refresh()}

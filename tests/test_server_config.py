@@ -41,6 +41,44 @@ def server_config(private_root: Path) -> dict:
 
 
 class ServerConfigTests(unittest.TestCase):
+    def live_config(self) -> dict:
+        config = copy.deepcopy(self.config)
+        config["services"]["backend"]["environment"].update({
+            "ENTROPY_MODE": "live", "OPENAI_API_KEY": "synthetic-fixture-key",
+            "ENTROPY_MODEL": "gpt-6.1-terra", "VELTRICS_MODEL": "gpt-6.1-terra",
+            "ENTROPY_MAX_OUTPUT_TOKENS": "1600", "VELTRICS_MAX_OUTPUT_TOKENS": "1200",
+            "PSYCHE_MAX_OUTPUT_TOKENS": "800",
+        })
+        return config
+
+    def test_live_configuration_requires_explicit_mode_and_a_private_key(self):
+        config = self.live_config()
+        self.assertTrue(validate_server_config(config))
+        self.assertEqual(validate_server_config(config, allow_live=True), [])
+        for key in ("", "disabled"):
+            with self.subTest(key_configured=bool(key)):
+                config["services"]["backend"]["environment"]["OPENAI_API_KEY"] = key
+                self.assertIn("Live mode requires", " ".join(validate_server_config(config, allow_live=True)))
+
+    def test_live_configuration_retains_auth_and_validates_integrations_and_caps(self):
+        cases = (
+            {"ENTROPY_AUTH_ENABLED": "0"}, {"ENTROPY_AUTH_COOKIE_SECURE": "0"},
+            {"ENTROPY_MAX_OUTPUT_TOKENS": "100000"},
+            {"PSYCHE_MAX_OUTPUT_TOKENS": "-1"}, {"VELTRICS_MODEL": "bad model"},
+            {"ENTROPY_REASONING_EFFORT": "invalid"},
+            {"ENTROPY_WORKSPACE_AGENT_EVENT_TOKEN": "synthetic-secret"},
+            {"ENTROPY_RAG_SEARCH_WEBHOOK_URL": "https://synthetic.example/rag"},
+            {"ENTROPY_N8N_WEBHOOK_URL": "http://synthetic.example", "ENTROPY_N8N_EVENT_TOKEN": "synthetic-secret"},
+            {"ENTROPY_TELEGRAM_POLLING": "1"},
+        )
+        for values in cases:
+            with self.subTest(fields=list(values)):
+                config = self.live_config()
+                config["services"]["backend"]["environment"].update(values)
+                errors = validate_server_config(config, allow_live=True)
+                self.assertTrue(errors)
+                self.assertNotIn("synthetic-secret", " ".join(errors))
+
     def setUp(self) -> None:
         self.directory = tempfile.TemporaryDirectory(prefix="entropy-server-config-")
         self.root = Path(self.directory.name)

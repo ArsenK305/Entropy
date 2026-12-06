@@ -19,6 +19,11 @@ const runContractModule = vm.runInThisContext("(function (exports, require, modu
 });
 runContractModule(contractModule.exports, require, contractModule);
 
+const demoModeRecord = { exports: {} };
+const demoModeSource = fs.readFileSync(path.join(__dirname, "..", "src", "demo-mode.ts"), "utf8");
+const demoModeCompiled = ts.transpileModule(demoModeSource, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+vm.runInThisContext("(function(exports, require, module) {" + demoModeCompiled + "\n})")(demoModeRecord.exports, require, demoModeRecord);
+
 const sessionStorageSourcePath = path.join(__dirname, "..", "src", "auth", "sessionStorage.ts");
 const sessionStorageSource = fs.readFileSync(sessionStorageSourcePath, "utf8");
 const sessionStorageCompiled = ts.transpileModule(sessionStorageSource, {
@@ -33,7 +38,7 @@ const runSessionStorageModule = vm.runInThisContext("(function (exports, require
 });
 runSessionStorageModule(
   sessionStorageModule.exports,
-  (specifier) => specifier === "../api-contract" ? contractModule.exports : require(specifier),
+  (specifier) => specifier === "../api-contract" ? contractModule.exports : specifier === "../demo-mode" ? demoModeRecord.exports : require(specifier),
   sessionStorageModule,
 );
 
@@ -53,6 +58,7 @@ runModule(
   moduleRecord.exports,
   (specifier) => {
     if (specifier === "./api-contract") return contractModule.exports;
+    if (specifier === "./demo-mode") return demoModeRecord.exports;
     if (specifier === "./auth/sessionStorage") return sessionStorageModule.exports;
     return require(specifier);
   },
@@ -97,7 +103,7 @@ const chatRequestIdModule = { exports: {} };
 const runChatRequestIdModule = vm.runInThisContext(`(function (exports, require, module) {${chatRequestIdCompiled}\n})`, {
   filename: chatRequestIdSourcePath,
 });
-runChatRequestIdModule(chatRequestIdModule.exports, require, chatRequestIdModule);
+runChatRequestIdModule(chatRequestIdModule.exports, (specifier) => specifier === "./demo-mode" ? demoModeRecord.exports : require(specifier), chatRequestIdModule);
 const {
   clearPendingChatRequestId,
   clearConfirmedChatRequestIds,

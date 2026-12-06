@@ -1,3 +1,4 @@
+import { appHref, scopedStorageKey } from "../../../src/demo-mode"
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type React from 'react'
 import { AlertTriangle, ArrowLeft, Check, Heart, KeyRound, LoaderCircle, Moon, Paintbrush, Plus, Sun, Users, X } from 'lucide-react'
@@ -18,13 +19,13 @@ const SKILLS: Array<{ id: Skill; label: string }> = [
 ]
 const artUrl = (filename: string) => `/angel-paint/drawings/${filename}`
 const safeGetStorageItem = (key: string) => {
-  try { return window.localStorage.getItem(key) } catch { return null }
+  try { return window.localStorage.getItem(scopedStorageKey(key)) } catch { return null }
 }
 const safeSetStorageItem = (key: string, value: string) => {
-  try { window.localStorage.setItem(key, value) } catch { /* Theme preference is optional. */ }
+  try { window.localStorage.setItem(scopedStorageKey(key), value) } catch { /* Theme preference is optional. */ }
 }
 const safeRemoveStorageItem = (key: string) => {
-  try { window.localStorage.removeItem(key) } catch { /* Session scope is initialized by the bootstrap module. */ }
+  try { window.localStorage.removeItem(scopedStorageKey(key)) } catch { /* Session scope is initialized by the bootstrap module. */ }
 }
 const themeStorageKey = () => `entropy.angelPaint.theme:${safeGetStorageItem(AUTH_USER_ID_STORAGE_KEY) || 'local'}`
 const readTheme = () => (safeGetStorageItem(themeStorageKey()) || safeGetStorageItem('entropy.angelPaint.theme')) === 'rose' ? 'rose' : 'dark'
@@ -172,6 +173,7 @@ function App({ initialSession, initialError }: AppProps) {
             <label>Пароль<input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label>
             <button className="angel-primary-button" type="submit" disabled={authBusy}>{authBusy ? 'Входим…' : 'Войти'}</button>
           </form>}
+        <a className="angel-back-link" href="/demo/angel-paint/app/">Посмотреть демо</a>
       </section>
     </main>
   }
@@ -187,6 +189,7 @@ function App({ initialSession, initialError }: AppProps) {
           <label>Пароль<input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label>
           <button className="angel-primary-button" type="submit" disabled={authBusy}>{authBusy ? 'Входим…' : 'Войти'}</button>
         </form>
+        <a className="angel-back-link" href="/demo/angel-paint/app/">Посмотреть демо</a>
       </section>
       {notice && <div className="angel-toast" role="status">{notice}</div>}
     </main>
@@ -211,7 +214,7 @@ function App({ initialSession, initialError }: AppProps) {
       <div className="angel-side angel-side-left" aria-hidden="true"><span>♥</span><i>✧</i><span>♥</span></div>
       <div className="angel-side angel-side-right" aria-hidden="true"><i>✧</i><span>♥</span><i>✦</i></div>
       <header className="angel-header">
-        <a className="angel-brand" href="/" aria-label="Entropy — рабочее пространство"><span className="angel-mark"><Heart size={16} fill="currentColor" /></span><span><b>angel paint</b></span></a>
+        <a className="angel-brand" href={appHref("/")} aria-label="Entropy — рабочее пространство"><span className="angel-mark"><Heart size={16} fill="currentColor" /></span><span><b>angel paint</b></span></a>
         <div className="angel-header-center"><button ref={galleryTriggerRef} type="button" className="angel-template-teaser" onClick={() => setGalleryOpen(true)} aria-label={`Открыть коллекцию контуров. Пример: ${teaser.title}`}>
           <img key={teaser.id} src={artUrl(teaser.outline)} alt="" /><span>выбрать контур</span><span className="teaser-dot" />
         </button></div>
@@ -231,7 +234,7 @@ function App({ initialSession, initialError }: AppProps) {
         </div>
         <p className="angel-hint">{selectedId ? 'Обводи, раскрашивай и добавляй своё.' : 'Белый лист уже ждёт. Нарисуй что-нибудь своё.'}</p>
       </section>
-      <footer className="angel-footer"><a href="/" className="angel-back-link"><ArrowLeft size={14} /> Entropy</a><span>твоя маленькая мастерская <Heart size={12} fill="currentColor" /></span></footer>
+      <footer className="angel-footer"><a href={appHref("/")} className="angel-back-link"><ArrowLeft size={14} /> Entropy</a><span>твоя маленькая мастерская <Heart size={12} fill="currentColor" /></span></footer>
     </>}
     {intro && !loadingDone && <button className="angel-skip-intro" onClick={enter}>Пропустить <span>→</span></button>}
     {galleryOpen && <TemplatePicker selectedId={selectedId} returnFocusRef={galleryTriggerRef} onClose={() => setGalleryOpen(false)} onSelect={(id) => { setSelectedId(id); setGalleryOpen(false) }} />}

@@ -10,7 +10,7 @@
     "predev": "npm --workspace modules/angel-paint run build",
     "dev": "vite",
     "prebuild": "npm --workspace modules/angel-paint run typecheck && npm --workspace modules/angel-paint test && npm --workspace modules/angel-paint run build",
-    "build": "tsc -b && npm run check:interactions && npm run test:accessibility && npm run test:auth-gate && npm run test:conversation-utils && npm run test:chat-turn-progress && npm run test:career-ui && npm run test:career-activity-request && npm run test:career-action-items && npm run test:career-workflow && npm run test:career-import && npm run test:career-pagination && npm run test:career-board && npm run test:career-calendar && npm run test:career-packet && npm run test:local-date && npm run test:career-presentation && npm run test:text-formatting && npm run test:rich-text-links && npm run test:clipboard && npm run test:task-ui && npm run test:api && npm run test:argus && npm run test:observability && npm run test:workspace-activity && npm run test:navigation && npm run test:tunnel-guard && npm run test:vite-proxy && vite build",
+    "build": "tsc -b && npm run check:interactions && npm run test:accessibility && npm run test:auth-gate && npm run test:demo && npm run test:conversation-utils && npm run test:chat-turn-progress && npm run test:career-ui && npm run test:career-activity-request && npm run test:career-action-items && npm run test:career-workflow && npm run test:career-import && npm run test:career-pagination && npm run test:career-board && npm run test:career-calendar && npm run test:career-packet && npm run test:local-date && npm run test:career-presentation && npm run test:text-formatting && npm run test:rich-text-links && npm run test:clipboard && npm run test:task-ui && npm run test:api && npm run test:argus && npm run test:observability && npm run test:workspace-activity && npm run test:navigation && npm run test:tunnel-guard && npm run test:vite-proxy && vite build",
     "postbuild": "npm run test:fabric-svg-guard && npm run check:angel-paint-build",
     "test:fabric-svg-guard": "node scripts/test-fabric-svg-guard.cjs",
     "check:angel-paint-build": "node scripts/check-angel-paint-build.cjs",
@@ -41,7 +41,8 @@
     "test:clipboard": "node scripts/test-clipboard.cjs",
     "test:task-ui": "node scripts/test-task-workspace.cjs",
     "test:navigation": "node scripts/test-workspace-navigation.cjs",
-    "typecheck": "tsc -b --pretty"
+    "typecheck": "tsc -b --pretty",
+    "test:demo": "vitest run src/demo/demo-api.test.ts"
   },
   "dependencies": {
     "react": "^19.1.0",

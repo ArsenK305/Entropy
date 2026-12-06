@@ -1,4 +1,5 @@
 import { API_CONTRACT_HEADER, API_CONTRACT_MISMATCH_MESSAGE, API_CONTRACT_VERSION } from "./api-contract";
+import { isDemoPage } from "./demo-mode";
 import { requestAuthSessionRecheckForResponse } from "./auth/sessionStorage";
 
 export { API_CONTRACT_HEADER, API_CONTRACT_VERSION } from "./api-contract";
@@ -300,7 +301,9 @@ export class ApiError extends Error {
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(url, { ...init, signal: AbortSignal.timeout(10_000) });
+    response = isDemoPage()
+      ? await (await import("./demo/demo-api")).demoFetch(url, init)
+      : await fetch(url, { ...init, signal: AbortSignal.timeout(10_000) });
   } catch (error) {
     if (error instanceof DOMException && error.name === "TimeoutError") {
       throw new Error("Backend не ответил за 10 секунд. Проверь, что Entropy запущен.");

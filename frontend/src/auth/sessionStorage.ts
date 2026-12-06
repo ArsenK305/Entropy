@@ -1,7 +1,8 @@
 import { AUTH_REQUIRED_HEADER } from "../api-contract";
+import { scopedStorageKey } from "../demo-mode";
 
-export const AUTH_USER_ID_STORAGE_KEY = "entropy.auth.userId";
-export const AUTH_SESSION_RECHECK_EVENT = "entropy.auth.session-recheck";
+export const AUTH_USER_ID_STORAGE_KEY = scopedStorageKey("entropy.auth.userId");
+export const AUTH_SESSION_RECHECK_EVENT = scopedStorageKey("entropy.auth.session-recheck");
 
 type UserIdStorage = Pick<Storage, "setItem" | "removeItem">;
 type EventListenerTarget = Pick<EventTarget, "addEventListener" | "removeEventListener">;

@@ -1,3 +1,4 @@
+import { appHref } from "./demo-mode";
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { api, type ObservabilityEvent, type ObservabilitySnapshot } from "./api";
 import { accessibleActionName } from "./accessibility";
@@ -296,9 +297,9 @@ export default function ArgusDashboard() {
   return <main className="argus-shell">
     <div className="argus-grain" aria-hidden="true" />
     <header className="argus-topbar">
-      <a className="argus-brand" href="/"><span className="argus-brand-mark"><span/><span/><span/></span><span className="argus-brand-name">entropy<span className="entropy-period">.</span><small>ARGUS / OBSERVABILITY</small></span></a>
+      <a className="argus-brand" href={appHref("/")}><span className="argus-brand-mark"><span/><span/><span/></span><span className="argus-brand-name">entropy<span className="entropy-period">.</span><small>ARGUS / OBSERVABILITY</small></span></a>
       <div className="argus-breadcrumb">СИСТЕМЫ <span>/</span> НАБЛЮДЕНИЕ <span>/</span> <b>СОБЫТИЯ</b></div>
-      <div className="argus-top-right"><span className={`argus-demo-badge ${loadError ? "offline" : ""} ${!loadError && snapshot?.n8n_configured ? "configured" : ""}`} title="Этот статус относится к webhook заказов; RAG webhook настраивается отдельно. Доступность n8n не проверяется."><i /> {loadError ? "API НЕДОСТУПЕН" : snapshot?.n8n_configured ? "ЗАКАЗЫ: N8N URL ЕСТЬ" : "ЗАКАЗЫ: N8N URL НЕТ"}</span><a className="argus-back" href="/">← <span>В рабочее пространство</span></a><span className="argus-user">K</span></div>
+      <div className="argus-top-right"><span className={`argus-demo-badge ${loadError ? "offline" : ""} ${!loadError && snapshot?.n8n_configured ? "configured" : ""}`} title="Этот статус относится к webhook заказов; RAG webhook настраивается отдельно. Доступность n8n не проверяется."><i /> {loadError ? "API НЕДОСТУПЕН" : snapshot?.n8n_configured ? "ЗАКАЗЫ: N8N URL ЕСТЬ" : "ЗАКАЗЫ: N8N URL НЕТ"}</span><a className="argus-back" href={appHref("/")}>← <span>В рабочее пространство</span></a><span className="argus-user">K</span></div>
     </header>
 
     <div className="argus-layout">
@@ -395,7 +396,7 @@ export default function ArgusDashboard() {
                 <time>{journalTimeLabel(event.created_at)}</time>
               </li>;
             })}</ol>
-          </div> : <div className="argus-trace-empty"><span>ЗАКАЗОВ ПОКА НЕТ</span><small>Когда Mini App сохранит тестовый заказ, здесь появятся его шаги и ответ n8n.</small><a className="argus-preview-link" href="/miniapp?preview=1">Открыть локальный preview каталога ↗</a></div>}
+          </div> : <div className="argus-trace-empty"><span>ЗАКАЗОВ ПОКА НЕТ</span><small>Когда Mini App сохранит тестовый заказ, здесь появятся его шаги и ответ n8n.</small><a className="argus-preview-link" href={appHref("/miniapp?preview=1")}>Открыть локальный preview каталога ↗</a></div>}
         </section>
 
           <div className="argus-lower-grid">

@@ -4,6 +4,8 @@ import {
   API_CONTRACT_VERSION,
 } from "../api-contract";
 
+import { isDemoPage } from "../demo-mode";
+
 const REQUEST_TIMEOUT_MS = 12_000;
 
 export async function fetchWithTimeout(
@@ -26,7 +28,9 @@ export async function fetchWithTimeout(
   else externalSignal?.addEventListener("abort", abortFromCaller, { once: true });
 
   try {
-    const response = await fetcher(input, { ...init, signal: controller.signal });
+    const response = isDemoPage()
+      ? await (await import("../demo/demo-api")).demoFetch(input, { ...init, signal: controller.signal })
+      : await fetcher(input, { ...init, signal: controller.signal });
     if (response.headers.get(API_CONTRACT_HEADER) !== String(API_CONTRACT_VERSION)) {
       await response.body?.cancel().catch(() => undefined);
       throw new Error(API_CONTRACT_MISMATCH_MESSAGE);

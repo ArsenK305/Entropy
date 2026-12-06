@@ -17,7 +17,13 @@ const moduleRecord = { exports: {} };
 const runModule = vm.runInThisContext("(function (exports, require, module) {" + compiled + "\n})", {
   filename: sourcePath,
 });
-runModule(moduleRecord.exports, require, moduleRecord);
+const demoModeModule = { exports: {} };
+const demoModePath = path.join(__dirname, "..", "src", "demo-mode.ts");
+const demoModeCompiled = ts.transpileModule(fs.readFileSync(demoModePath, "utf8"), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+vm.runInThisContext("(function(exports, require, module) {" + demoModeCompiled + "\n})")(demoModeModule.exports, require, demoModeModule);
+runModule(moduleRecord.exports, (specifier) => specifier === "./demo-mode" ? demoModeModule.exports : require(specifier), moduleRecord);
 
 const {
   PENDING_CAREER_ACTIVITY_REQUESTS_STORAGE_KEY,

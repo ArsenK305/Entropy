@@ -1,3 +1,4 @@
+import { appHref, scopedStorageKey } from "./demo-mode";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type MiniAppCatalog, type MiniAppOrderResult, type MiniAppProduct } from "./api";
 import "./telegram-miniapp.css";
@@ -12,7 +13,7 @@ function pendingOrderRequestId(productId: string, memory: Map<string, string>): 
 
   const storageKey = `${ORDER_REQUEST_ID_PREFIX}${productId}`;
   try {
-    const stored = window.sessionStorage.getItem(storageKey);
+    const stored = window.sessionStorage.getItem(scopedStorageKey(storageKey));
     if (stored && UUID_PATTERN.test(stored)) {
       memory.set(productId, stored);
       return stored;
@@ -24,7 +25,7 @@ function pendingOrderRequestId(productId: string, memory: Map<string, string>): 
   const requestId = crypto.randomUUID();
   memory.set(productId, requestId);
   try {
-    window.sessionStorage.setItem(storageKey, requestId);
+    window.sessionStorage.setItem(scopedStorageKey(storageKey), requestId);
   } catch {
     // The current page can still reuse the in-memory request ID.
   }
@@ -35,8 +36,8 @@ function clearPendingOrderRequestId(productId: string, requestId: string, memory
   memory.delete(productId);
   const storageKey = `${ORDER_REQUEST_ID_PREFIX}${productId}`;
   try {
-    if (window.sessionStorage.getItem(storageKey) === requestId) {
-      window.sessionStorage.removeItem(storageKey);
+    if (window.sessionStorage.getItem(scopedStorageKey(storageKey)) === requestId) {
+      window.sessionStorage.removeItem(scopedStorageKey(storageKey));
     }
   } catch {
     // The completed request is already clear from memory.
@@ -157,7 +158,7 @@ export default function TelegramMiniApp() {
     <h1>Витрина открывается<br/><em>в Telegram.</em></h1>
     <p>Этот каталог предназначен для Mini App бота Entropy. Он не является страницей основного сайта.</p>
     {loadError && <div className="tg-store-error" role="alert"><span>API недоступен: {loadError}</span><button type="button" onClick={retryCatalogLoad} disabled={catalogLoading}>{catalogLoading ? "ПОДКЛЮЧАЮСЬ…" : "ПОВТОРИТЬ"}</button></div>}
-    {catalog?.preview_enabled && <a className="tg-preview-link" href="/miniapp?preview=1">Открыть локальный preview ↗</a>}
+    {catalog?.preview_enabled && <a className="tg-preview-link" href={appHref("/miniapp?preview=1")}>Открыть локальный preview ↗</a>}
     <span className="tg-store-demo-stamp">ПРЕДПРОСМОТР · БЕЗ ОПЛАТЫ</span>
   </main>;
 

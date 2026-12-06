@@ -1,4 +1,4 @@
-"""Read-only checks for the standalone, authenticated server demo candidate."""
+"""Read-only checks for authenticated server configuration and the live overlay."""
 
 from __future__ import annotations
 
@@ -19,14 +19,17 @@ DOMAIN_PATTERN = re.compile(
 )
 
 
-def read_server_config(env_file: Path) -> dict:
+def read_server_config(env_file: Path, *, live: bool = False) -> dict:
     """Resolve Compose's effective settings without printing private values."""
     if not env_file.is_file():
         raise ValueError("The selected private env file does not exist.")
     try:
+        command = ["docker", "compose", "--env-file", str(env_file.resolve()),
+                   "--file", str(COMPOSE_FILE)]
+        if live:
+            command.extend(["--file", str(PROJECT_ROOT / "compose.live.yaml")])
         result = subprocess.run(
-            ["docker", "compose", "--env-file", str(env_file.resolve()),
-             "--file", str(COMPOSE_FILE), "config", "--format", "json"],
+            [*command, "config", "--format", "json"],
             capture_output=True, text=True, check=False, timeout=30,
         )
     except (OSError, subprocess.TimeoutExpired) as error:
@@ -45,6 +48,7 @@ def read_server_config(env_file: Path) -> dict:
 
 def validate_server_config(
     config: dict, *, check_files: bool = False, allow_public_bind: bool = False,
+    allow_live: bool = False,
 ) -> list[str]:
     """Check the resolved topology, credentials policy and optional local files."""
     errors: list[str] = []
@@ -62,9 +66,8 @@ def validate_server_config(
     if backend_env.get("ENTROPY_DATABASE_URL") != expected_url:
         errors.append("The backend database URL must match the dedicated server database.")
     required = {
-        "ENTROPY_MODE": "demo", "ENTROPY_AUTH_ENABLED": "1",
+        "ENTROPY_MODE": "live" if allow_live else "demo", "ENTROPY_AUTH_ENABLED": "1",
         "ENTROPY_AUTH_COOKIE_SECURE": "1", "ENTROPY_MINIAPP_PREVIEW": "0",
-        "ENTROPY_TELEGRAM_POLLING": "0",
     }
     for key, expected in required.items():
         if backend_env.get(key) != expected:
@@ -75,8 +78,42 @@ def validate_server_config(
         "ENTROPY_RAG_SEARCH_WEBHOOK_URL", "ENTROPY_RAG_WEBHOOK_TOKEN",
         "ENTROPY_WORKSPACE_AGENT_EVENT_TOKEN",
     )
-    if any(backend_env.get(key) for key in disabled):
+    if not allow_live and any(backend_env.get(key) for key in disabled):
         errors.append("External integrations must remain disabled in this demo candidate.")
+    if not allow_live and backend_env.get("ENTROPY_TELEGRAM_POLLING", "0") != "0":
+        errors.append("Telegram polling must be disabled in the demo candidate.")
+    if allow_live:
+        key = backend_env.get("OPENAI_API_KEY", "").strip()
+        if not key or key.casefold() == "disabled":
+            errors.append("Live mode requires a private OpenAI API key.")
+        for model_key in ("ENTROPY_MODEL", "VELTRICS_MODEL"):
+            model = backend_env.get(model_key, "")
+            if not isinstance(model, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,99}", model):
+                errors.append(f"Set a valid {model_key}.")
+        if backend_env.get("ENTROPY_REASONING_EFFORT", "low") not in {"none", "minimal", "low", "medium", "high", "xhigh", "max"}:
+            errors.append("Set a supported ENTROPY_REASONING_EFFORT.")
+        if backend_env.get("ENTROPY_WORKSPACE_AGENT_EVENT_TOKEN"):
+            errors.append("The public server must not enable the host workspace agent.")
+        for token_key in ("ENTROPY_MAX_OUTPUT_TOKENS", "VELTRICS_MAX_OUTPUT_TOKENS", "PSYCHE_MAX_OUTPUT_TOKENS"):
+            try:
+                value = int(backend_env.get(token_key, ""))
+                if not 16 <= value <= 16000:
+                    raise ValueError
+            except (TypeError, ValueError):
+                errors.append(f"{token_key} must be an integer from 16 to 16000.")
+        for url_key, token_key in (
+            ("ENTROPY_RAG_SEARCH_WEBHOOK_URL", "ENTROPY_RAG_WEBHOOK_TOKEN"),
+            ("ENTROPY_N8N_WEBHOOK_URL", "ENTROPY_N8N_EVENT_TOKEN"),
+        ):
+            if bool(backend_env.get(url_key)) != bool(backend_env.get(token_key)):
+                errors.append(f"Configure {url_key} and {token_key} together.")
+            if backend_env.get(url_key) and not backend_env[url_key].startswith("https://"):
+                errors.append(f"{url_key} must use HTTPS on the server.")
+        polling = backend_env.get("ENTROPY_TELEGRAM_POLLING", "0")
+        if polling not in {"0", "1"}:
+            errors.append("ENTROPY_TELEGRAM_POLLING must be 0 or 1.")
+        if polling == "1" and not backend_env.get("TELEGRAM_BOT_TOKEN"):
+            errors.append("Telegram polling requires a private bot token.")
     if postgres.get("ports") or backend.get("ports"):
         errors.append("PostgreSQL and backend must not publish host ports.")
     ports = frontend.get("ports", [])
@@ -126,11 +163,13 @@ def main() -> int:
     parser.add_argument("--env-file", required=True, type=Path)
     parser.add_argument("--check-files", action="store_true")
     parser.add_argument("--allow-public-bind", action="store_true")
+    parser.add_argument("--live", action="store_true", help="include and validate compose.live.yaml")
     args = parser.parse_args()
     try:
-        config = read_server_config(args.env_file)
+        config = read_server_config(args.env_file, live=args.live)
         errors = validate_server_config(
             config, check_files=args.check_files, allow_public_bind=args.allow_public_bind,
+            allow_live=args.live,
         )
     except ValueError as error:
         errors = [str(error)]
@@ -138,7 +177,7 @@ def main() -> int:
         print(f"FAIL: {error}", file=sys.stderr)
     if errors:
         return 1
-    print("PASS: authenticated demo topology and configuration; values were not printed.")
+    print("PASS: authenticated " + ("live" if args.live else "demo") + " topology and configuration; values were not printed.")
     if args.check_files:
         print("PASS: context files and matching TLS key pair are present locally.")
     print("Not checked: admin bootstrap, DNS, certificate trust/renewal, runtime or recovery.")

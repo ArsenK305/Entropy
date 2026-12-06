@@ -142,7 +142,23 @@ class ServerDeploymentIntegrationTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertFalse(json.loads(body)["authenticated"])
         self.assertEqual(self.request(port, "GET", "/api/career/applications")[0], 401)
+        for path in ("/demo/", "/demo/argus", "/demo/miniapp", "/demo/angel-paint/app/"):
+            with self.subTest(public_demo=path):
+                status, headers, body = self.request(port, "GET", path)
+                self.assertEqual(status, 200, body)
+                self.assertEqual(headers.get("X-Entropy-Demo"), "browser-only")
+                self.assertIn("no-store", headers.get("Cache-Control", ""))
+                if "angel-paint" in path:
+                    self.assertIn("/angel-paint/app/", headers["Content-Security-Policy"])
+                    self.assertNotIn("connect-src 'self'", headers["Content-Security-Policy"])
+                else:
+                    self.assertIn("connect-src 'none'", headers["Content-Security-Policy"])
+        self.assertEqual(self.request(port, "GET", "/api/state?demo=1", headers={"X-Entropy-Demo": "browser-only"})[0], 401)
         cookie = self.login(port)
+        anonymous_demo = self.request(port, "GET", "/demo/")
+        authenticated_demo = self.request(port, "GET", "/demo/", cookie=cookie)
+        self.assertEqual(authenticated_demo[2], anonymous_demo[2])
+        self.assertNotIn("Set-Cookie", authenticated_demo[1])
         paint_cookie = self.login(port, "rehearsal-paint")
         self.assertEqual(self.request(port, "GET", "/api/career/applications", cookie=paint_cookie)[0], 403)
         self.assertEqual(self.request(port, "GET", "/api/state", cookie=paint_cookie)[0], 403)
@@ -193,6 +209,34 @@ class ServerDeploymentIntegrationTests(unittest.TestCase):
             self.assertIn(f"Synthetic recovery marker: {name}".encode(), body)
         self.assertEqual(self.request(restored_port, "POST", "/api/auth/logout", {}, cookie=restored_cookie)[0], 200)
         self.assertEqual(self.request(restored_port, "GET", "/api/career/applications", cookie=restored_cookie)[0], 401)
+
+    def test_live_overlay_keeps_auth_and_starts_without_making_model_requests(self) -> None:
+        compose, context_dir = self.stack("live")
+        env_file = context_dir.parent / ".env.server"
+        with env_file.open("a", encoding="utf-8") as file:
+            file.write("ENTROPY_SERVER_OPENAI_API_KEY=synthetic-fixture-key-not-a-real-credential\n")
+        config = read_server_config(env_file, live=True)
+        self.assertEqual(validate_server_config(config, check_files=True, allow_live=True), [])
+        compose = [*compose, "--file", str(ROOT / "compose.live.yaml")]
+        self.start(compose, "postgres", "backend")
+        bootstrap = (
+            "import json,sys; from entropy_app.auth import AuthService; "
+            "from entropy_app.database import create_database_engine; "
+            "p=json.load(sys.stdin); e=create_database_engine(); "
+            "AuthService(e).create_user('rehearsal-admin',p['password'],(),is_admin=True); e.dispose()"
+        )
+        self.execute([*compose, "exec", "-T", "backend", "python", "-c", bootstrap], data=json.dumps({"password": self.password}).encode())
+        self.start(compose, "frontend")
+        port = self.endpoint(compose)
+        self.assertEqual(self.request(port, "GET", "/api/state")[0], 401)
+        cookie = self.login(port)
+        status, _, body = self.request(port, "GET", "/api/state", cookie=cookie)
+        self.assertEqual(status, 200, body)
+        self.assertEqual(json.loads(body)["mode"], "openai-live")
+        self.assertEqual(json.loads(body)["model"], "gpt-6.1-terra")
+        status, headers, _ = self.request(port, "GET", "/demo/")
+        self.assertEqual(status, 200)
+        self.assertIn("connect-src 'none'", headers["Content-Security-Policy"])
 
 
 if __name__ == "__main__":

@@ -23,7 +23,7 @@ const serveAngelPaintDirectory: Plugin = {
       }
 
       const [pathname, search = ""] = (request.url || "").split("?", 2);
-      if (pathname === "/angel-paint/app" || pathname === "/angel-paint/app/") {
+      if (pathname === "/angel-paint/app" || pathname === "/angel-paint/app/" || pathname === "/demo/angel-paint/app/" || pathname === "/demo/angel-paint/app/index.html") {
         request.url = `/angel-paint/app/index.html${search ? `?${search}` : ""}`;
       }
       next();

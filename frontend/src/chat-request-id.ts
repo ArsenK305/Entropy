@@ -1,5 +1,7 @@
+import { scopedStorageKey } from "./demo-mode";
+
 export const MAX_PENDING_CHAT_REQUESTS = 24;
-export const PENDING_CHAT_REQUESTS_STORAGE_KEY = "entropy.pendingChatRequests.v1";
+export const PENDING_CHAT_REQUESTS_STORAGE_KEY = scopedStorageKey("entropy.pendingChatRequests.v1");
 
 interface SessionStorageLike {
   getItem(key: string): string | null;

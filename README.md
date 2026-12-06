@@ -16,7 +16,7 @@ The first multi-user module is [Angel Paint](docs/ANGEL_PAINT.md): a drawing wor
 
 **Public deployment is not ready yet.** Angel Paint now uses Fabric.js 7.4.0 and `@erase2d/fabric` 1.2.3. The frontend build and synthetic browser checks pass, and `npm audit --audit-level=high` reports no known vulnerabilities. Compatibility checks cover a standard saved Fabric 5 drawing and a synthetic eraser board, not every historical artwork. Before public access, validate representative saved boards, HTTPS and account setup, backup/restore, and the real domain. See the [Angel Paint deployment notes](docs/ANGEL_PAINT.md).
 
-A separate [server demo runbook](docs/SERVER_DEPLOYMENT.md) and `compose.server.yaml` provide an authenticated, loopback-first deployment candidate with TLS, disabled external integrations, and an application backup/restore rehearsal. Career data remains admin-only. Local TLS and recovery checks passed; the real VPS/domain and certificate renewal still require validation.
+A separate [server runbook](docs/SERVER_DEPLOYMENT.md) provides authenticated TLS deployment and application backup/restore checks. Add the explicit `compose.live.yaml` overlay for the existing OpenAI provider; the base profile keeps external integrations disabled. Career data remains admin-only. The login page offers a public `/demo/` with browser-only synthetic data and no paid model calls. See the [live release/update procedure](docs/SERVER_LIVE_RELEASE.md) for configuration, the original single-branch Git clone, rollback and certificate renewal. The new release still needs deployment and verification on the real VPS.
 
 The main code boundaries, request flow, local runtime modes, and current scaling limits are mapped in [the architecture guide](docs/ARCHITECTURE.md).
 

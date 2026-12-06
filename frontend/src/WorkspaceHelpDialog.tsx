@@ -1,3 +1,4 @@
+import { appHref } from "./demo-mode";
 import { useEffect, useRef } from "react";
 import type { AppSnapshot } from "./api";
 import { API_CONTRACT_MISMATCH_MESSAGE } from "./api-contract";
@@ -172,7 +173,7 @@ export function WorkspaceHelpDialog({
                   <small>
                     Argus показывает сохранённые события. Один заказ может дать несколько событий обработки; отсутствие событий само по себе не проверяет доступность webhook.
                   </small>
-                  <a href="/argus">Открыть Argus →</a>
+                  <a href={appHref("/argus")}>Открыть Argus →</a>
                 </div>
               </article>
               {loadError === API_CONTRACT_MISMATCH_MESSAGE && (
@@ -281,7 +282,7 @@ export function WorkspaceHelpDialog({
                 <div>
                   <b>Посмотреть события</b>
                   <small>Argus показывает локальные события и ответы подключённого workflow.</small>
-                  <a href="/argus">Открыть Argus →</a>
+                  <a href={appHref("/argus")}>Открыть Argus →</a>
                 </div>
               </article>
               <article>

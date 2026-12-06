@@ -1,3 +1,4 @@
+import { DemoLayout } from "../../../src/demo/DemoLayout"
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { loadSessionBootstrap } from './auth/sessionBootstrap'
@@ -20,7 +21,7 @@ const mount = async () => {
   await import('./i18n')
   const { default: App } = await import('./App')
   ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
-    <React.StrictMode><App initialSession={initialAuth.session} initialError={initialAuth.error} /></React.StrictMode>
+    <React.StrictMode><DemoLayout><App initialSession={initialAuth.session} initialError={initialAuth.error} /></DemoLayout></React.StrictMode>
   )
 }
 

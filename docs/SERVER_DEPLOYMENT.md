@@ -1,33 +1,38 @@
-# Server demo candidate
+# Authenticated server and public demo
 
-This is a separate, authenticated **single-owner demo/admin** deployment candidate.
-It uses the existing PostgreSQL, Python backend and Nginx images. It is not a
-public multi-user career service or a claim of production readiness. Career,
-chat, tasks and memory are shared admin records; other accounts can use only
-the isolated Angel Paint module. Drawings remain in browser storage.
+The server uses PostgreSQL, the Python backend and Nginx with TLS. The existing
+base `compose.server.yaml` stays compatible with the deployed authenticated
+model-demo profile. The explicit `compose.live.yaml` overlay enables the existing
+OpenAI provider. See [live release and update procedure](SERVER_LIVE_RELEASE.md).
 
-`compose.server.yaml` is standalone. Do not merge it with `compose.yaml` or
-expose the local demo profile by changing its loopback addresses. The server
-candidate fixes authentication and Secure cookies on, disables Mini App preview
-and external integrations, and fixes model mode to `demo`. Career model analysis
-therefore remains unavailable. A live provider needs a separate cost/privacy
-decision and validation; supplying a key to the host does not enable it here.
+Login protects working records. Career, chat, tasks, memory and observability
+are shared **admin-only** records; ordinary accounts can use their isolated
+Angel Paint module. This is a single-owner workspace, not a multi-user career
+service. No change in this release grants ordinary accounts access to those
+shared records.
 
-## Before touching a real server
+The login page also offers **Посмотреть демо**. Public `/demo/` uses the same
+frontend with a separate synthetic browser API and storage namespace. It does
+not disable backend authentication or receive a model key. Main demo documents
+use `connect-src none`; Paint allows its existing static/model assets, but
+blocks working API connections. Visitors can edit the scenario without touching
+the database. A reset clears the scenario; Paint drawings remain browser-local
+in their demo user scope.
 
-Kars still needs to choose/authorize the server, domain, certificate issuance
-and renewal method, and protected off-server backup destination/retention.
-No server, domain or public endpoint was provisioned during local preparation.
-Use direct DNS for this topology: the current backend deliberately rejects
-private API requests with Cloudflare proxy/tunnel headers. Do not place an
-additional reverse proxy in front without reviewing client-IP trust and TLS.
+`compose.server.yaml` is standalone; combine it only with the documented live
+overlay, not the local `compose.yaml`. Only the frontend TLS port is published.
+Use direct DNS: the backend rejects private API requests with Cloudflare proxy
+or tunnel headers. An additional proxy needs a separate client-IP/TLS review.
 
-Use a Linux host with Docker Engine, Compose, Python 3.12+ and sufficient disk
-space for both image builds and PostgreSQL. The source tree must include the
-current reviewed working files: public GitHub currently lags local work, and
-a clone alone does not contain this candidate. Never copy local `.env`, user
-databases, caches, resumes or private launch materials into a source release.
-Keep the source revision/image digests used for each deployment.
+The operator reported successful login on the VPS/domain on 2 December. Local
+TLS rehearsals validate the topology separately; they do not prove the current
+public certificate, renewal, off-server backups or availability. Do not describe
+this release as production-ready solely on the basis of those tests.
+
+Use a Linux host with Docker Engine, Compose, Python 3.12+ and enough disk for
+both image builds and PostgreSQL. Keep the deployed source SHA/image tags.
+Never copy local `.env`, databases, resumes or private launch materials into a
+source release.
 
 ## Prepare the private configuration
 
@@ -87,9 +92,9 @@ Avoid `dc config` without `--quiet`: normal Compose output includes secrets.
 dc build
 dc up --detach --wait postgres backend
 dc exec backend python -m entropy_app.users create-admin
-dc exec -T backend python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8765/health', timeout=3).read().decode())"
+dc exec -T backend python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8765/health', timeout=3).read().decode())" < /dev/null
 dc up --detach --wait frontend
-dc exec -T frontend nginx -t
+dc exec -T frontend nginx -t < /dev/null
 ```
 
 The backend applies Alembic migrations before becoming healthy. Admin creation
